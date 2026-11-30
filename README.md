@@ -4,6 +4,62 @@
 
 手機優先的重訓網頁：點肌肉圖選部位（附系統建議），產生附動畫示意圖的課表；器材有人在用時一鍵換動作；每組回報「太輕／剛好／太重」，自動調整下一組和下次的重量。程式設計期末專題。
 
+## 整體怎麼運作
+
+專案分成兩個 repo：**gym-crowd** 負責收集台大健身中心人數，**pocket-coach**（這裡）是使用者看到的網頁。兩邊只透過「資料檔」連在一起，網頁不需要後端伺服器。
+
+```mermaid
+flowchart TD
+    subgraph 收集["① 資料收集（gym-crowd repo，自動執行）"]
+        A["cron-job.org<br>每 10 分鐘叫一次"] --> B["GitHub Actions<br>collect.yml"]
+        B --> C["collector/collect.py<br>抓臺大體育室場地租借系統的人數"]
+        C --> D[("data/2026-MM.csv<br>每筆歷史紀錄")]
+        C --> E[("data/latest.json<br>最新一筆")]
+    end
+
+    subgraph 分析["② 資料分析（gym-crowd repo）"]
+        D --> F["analysis/clean.py<br>標成 正常／閉館／異常／缺值"]
+        F --> G[("data/weekly_avg.json<br>每週各時段平均（#5 製作中）")]
+    end
+
+    subgraph 網頁["③ 口袋教練網頁（pocket-coach repo，GitHub Pages）"]
+        H["index.html + style.css + app.js"]
+        H --> I["首頁：即時人數卡片（#3）<br>時段熱度圖、何時人少（#5）"]
+        H --> J["選部位 → 產生課表 → 訓練中換動作、回報重量"]
+        J --> K[("手機瀏覽器 localStorage<br>訓練紀錄、個人設定")]
+    end
+
+    E -- "網頁直接讀 raw.githubusercontent.com" --> I
+    G -- "網頁直接讀" --> I
+    L(["使用者手機"]) --> H
+```
+
+**一句話：** 機器每 10 分鐘把人數存成檔案 → 網頁打開時去讀那個檔案 → 顯示給使用者看。訓練紀錄只存在使用者自己的手機，不會上傳。
+
+## 我們怎麼一起改
+
+```mermaid
+flowchart LR
+    A["在 GitHub 認領 issue"] --> B["開新分支<br>例：issue-3-crowd"]
+    B --> C["修改程式<br>本機打開網頁測試"]
+    C --> D["commit + push"]
+    D --> E["開 Pull Request<br>寫上 closes #3"]
+    E --> F{"組員看過<br>沒問題？"}
+    F -- 要修改 --> C
+    F -- 可以 --> G["合併到 main"]
+    G --> H["GitHub Pages 自動更新<br>線上版就看得到"]
+```
+
+| 誰 | 負責的 issue | 內容 |
+|---|---|---|
+| 邱詩蘋 | #1、#2、#6，#5 的資料端 | 人數收集、資料品質、產生 weekly_avg.json |
+| 王宥羚 | #3、#7，#5 的網頁端 | 網頁讀即時人數、畫熱度圖 |
+| 王紹恩 | #4、#8 | 見各 issue |
+| 邱耀陞 | #9、#10 | 見各 issue |
+| 待定 | #11 | 期末報告統整 |
+
+詳細的做法與完成條件寫在每個 [issue](https://github.com/kobechiu/pocket-coach/issues) 裡。
+
 ## 線上版
 
 GitHub Pages 開啟後的網址：`https://kobechiu.github.io/pocket-coach/`
