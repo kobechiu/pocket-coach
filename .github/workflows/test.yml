@@ -1,8 +1,9 @@
-﻿name: Run Tests
+name: Run Tests
 
 on:
   push:
-  pull_request:
+    branches: [main]   # 合併到 main 後跑一次
+  pull_request:        # 開 PR 或 PR 有新 commit 時跑
 
 jobs:
   test:

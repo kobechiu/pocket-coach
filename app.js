@@ -64,7 +64,7 @@ X('lpcalf','腿推機提踵','leg press calf raise','calves',[],'calf',['legpres
 const BYID=Object.fromEntries(EX.map(e=>[e.id,e]));
 const GOALS={muscle:'增肌',str:'力量',fat:'減脂',health:'健康'};
 const COUNT={30:4,45:5,60:6,75:7};
-const LV={low:'低',mid:'中',high:'高'},LVM={low:.6,mid:1,high:1.4};
+const LV={low:'低',mid:'中',high:'高'};
 const EXP={none:'完全沒練過',lt6:'不到半年',gt6:'半年以上'};
 const FEEL={light:'太輕',ok:'剛好',heavy:'太重'},FEELD={light:1,ok:0,heavy:-1};
 
