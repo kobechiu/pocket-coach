@@ -216,26 +216,13 @@ const fmtW=w=>Number.isInteger(+w)?String(+w):String(+(+w).toFixed(2));
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const maxLv=()=>P().exp==='none'?1:2;
 function lastTrained(){const t={};for(const h of S.history)for(const en of h.entries){const e=BYID[en.id];if(!e||!en.sets.length)continue;if(!t[e.m]||h.t>t[e.m])t[e.m]=h.t}return t}
-function recovery(){const t=lastTrained(),now=Date.now(),out={};for(const m of MUS_ORDER){if(!t[m]){out[m]={st:'ready',h:Infinity,txt:'還沒有紀錄'};continue}const h=(now-t[m])/36e5;out[m]={st:h<48?'fresh':h<72?'mid':'ready',h,txt:h<24?Math.max(1,Math.round(h))+' 小時前練過':Math.floor(h/24)+' 天前練過'}}return out}
+function recovery(){const t=lastTrained(),now=Date.now(),out={};for(const m of MUS_ORDER){if(!t[m]){out[m]={st:'ready',h:Infinity,txt:'還沒有紀錄'};continue}const h=(now-t[m])/36e5;out[m]={st:Logic.recoveryStatus(h),h,txt:h<24?Math.max(1,Math.round(h))+' 小時前練過':Math.floor(h/24)+' 天前練過'}}return out}
 function lastSets(id){let best=null;for(const h of S.history){const en=h.entries.find(x=>x.id===id&&x.sets.length);if(en&&(!best||h.t>best.t))best={t:h.t,sets:en.sets}}return best}
 function avail(e,occ){return e.eq.every(q=>S.gym[q]&&!(occ||[]).includes(q))}
-function minW(e){return e.eq.includes('barbell')?20:(e.inc||2.5)}
-function startW(e,lvl){const bw=+(P().bw||0),sc=bw?clamp(bw/65,.8,1.25):1,step=e.inc||2.5;let w=Math.round(e.st*LVM[lvl]*sc/step)*step;return +Math.max(minW(e),w).toFixed(2)}
-function rx(e){const g=P().goal;
-  if(e.unit==='sec')return{sets:3,lo:20,hi:40,rest:60};
-  if(g==='str'){if(P().exp==='none')return e.comp?{sets:3,lo:6,hi:8,rest:120}:{sets:3,lo:8,hi:12,rest:75};return e.comp?{sets:4,lo:4,hi:6,rest:180}:{sets:3,lo:8,hi:12,rest:90}}
-  if(g==='fat')return e.comp?{sets:3,lo:12,hi:15,rest:60}:{sets:3,lo:15,hi:20,rest:45};
-  if(g==='health')return e.comp?{sets:3,lo:10,hi:12,rest:75}:{sets:2,lo:12,hi:15,rest:60};
-  return e.comp?{sets:3,lo:8,hi:12,rest:90}:{sets:3,lo:10,hi:15,rest:60}}
-function suggest(e,r,lvl){const last=lastSets(e.id),u=e.unit==='sec'?'秒':'下',bw=e.unit==='bw'||e.unit==='sec';
-  if(!last){if(bw)return{w:0,reps:r.lo,cls:'',first:true,txt:`第一次做：先做 ${r.lo} ${u}，動作穩定最重要。`};
-    const w=startW(e,lvl);return{w,reps:r.lo,cls:'',first:true,txt:`第一次做：依「${LV[lvl]}」程度，建議從 ${fmtW(w)} kg 開始。每組做完告訴我們感覺，會自動調整。`}}
-  const top=Math.max(...last.sets.map(s=>s.r)),w=Math.max(...last.sets.map(s=>s.w||0)),fs=last.sets.map(s=>s.f).filter(Boolean),
-    light=fs.filter(f=>f==='light').length,heavy=fs.filter(f=>f==='heavy').length,allTop=last.sets.length>=2&&last.sets.every(s=>s.r>=r.hi);
-  if(bw){if(heavy>fs.length/2)return{w:0,reps:Math.max(r.lo-2,3),cls:'down',txt:`上次覺得太吃力，這次先做 ${Math.max(r.lo-2,3)} ${u}。`};return{w:0,reps:Math.min(top+1,r.hi+5),cls:allTop||light?'up':'',txt:`上次最多 ${top} ${u}，這次試著多 1 ${u}。`}}
-  if(fs.length&&heavy>fs.length/2){const nw=+Math.max(minW(e),w-e.inc).toFixed(2);return{w:nw,reps:r.lo,cls:'down',txt:`上次多數組覺得太重，這次降到 ${fmtW(nw)} kg，先把動作做穩。`}}
-  if(allTop||(fs.length&&light>fs.length/2)){const nw=+(w+e.inc).toFixed(2);return{w:nw,reps:r.lo,cls:'up',txt:`上次${allTop?`每組都做到 ${r.hi} 下`:'多數組覺得太輕'}，加到 ${fmtW(nw)} kg。`}}
-  return{w,reps:Math.min(r.hi,top),cls:'',txt:`維持 ${fmtW(w)} kg，每組試著比上次多做 1 下（上次最多 ${top} 下）。`}}
+const minW = e => Logic.minW(e);
+const startW = (e, lvl) => Logic.startW(e, lvl, +(P().bw || 0));
+const rx = e => Logic.rx(e, P());
+function suggest(e,r,lvl){ return Logic.suggest(e, r, lvl, lastSets(e.id), +(P().bw || 0)); }
 function mkEntry(e,lvl){lvl=lvl||P().strength||'mid';const r=rx(e),sg=suggest(e,r,lvl);return{id:e.id,rx:r,sg,lvl,sets:Array.from({length:r.sets},()=>({w:sg.w,r:sg.reps,done:false}))}}
 function score(e,ctx){let s=0;if(ctx.first&&e.comp)s+=4;if(!ctx.first&&!e.comp)s+=1;if(!ctx.pats.has(e.pat))s+=2;if(lastSets(e.id))s+=1.5;if(P().exp==='none'&&e.eq.some(q=>MACHINE.includes(q)))s+=2.5;return s}
 function makePlan(ms){
