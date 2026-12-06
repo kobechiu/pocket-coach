@@ -6,7 +6,7 @@ const MUS_ORDER=['chest','back','shoulders','biceps','triceps','core','quads','p
 const BIG=['chest','back','quads','posterior'];
 const UPPER=['chest','back','shoulders','biceps','triceps'],LOWER=['quads','posterior','calves','core'];
 EQ = {'barbell': '槓鈴', 'rack': '深蹲架', 'bench': '臥推椅', 'db': '啞鈴', 'kb': '壺鈴', 'cable': '纜繩機', 'lat': '滑輪下拉機', 'row': '坐姿划船機', 'chestpress': '胸推機', 'pecdeck': '蝴蝶機', 'smith': '史密斯機', 'legpress': '腿推機', 'legext': '腿伸屈機', 'legcurl': '腿彎舉機', 'pullup': '引體向上架', 'dip': '雙槓', 'triceppress': '三頭下壓機', 'shoulderpress': '肩推機', 'backext': '坐姿背部伸展機', 'pronelegcurl': '趴姿彎腿機', 'torsorot': '腰部旋轉訓練機'}
-const MACHINE=['chestpress','pecdeck','lat','row','legpress','legext','legcurl'];
+MACHINE = ['chestpress', 'pecdeck', 'lat', 'row', 'legpress', 'legext', 'legcurl', 'triceppress', 'shoulderpress', 'backext', 'pronelegcurl', 'torsorot']
 
 /* ───── 動作資料：id, 名稱, 英文, 主要肌群, 次要, 動作模式, 器材, 難度, 多關節, 加重單位, 單位, 中等程度起始重量(kg), 要點, 示意圖 ───── */
 const EX=[];
@@ -61,6 +61,11 @@ X('kbswing','壺鈴擺盪','kettlebell swing','posterior',['core'],'hinge',['kb'
 X('calfstand','站姿提踵','standing calf raise','calves',[],'calf',[],1,0,0,'bw',0,'站在階梯邊，腳跟放到最低再踮到最高。');
 X('smithcalf','史密斯提踵','smith machine calf raise','calves',[],'calf',['smith'],1,0,5,'kg',30,'腳尖踩在槓片上，頂點停一下。');
 X('lpcalf','腿推機提踵','leg press calf raise','calves',[],'calf',['legpress'],1,0,5,'kg',50,'只用腳尖推，膝蓋保持微彎。','lpcalf');
+X('triceppress','機械式三頭下壓','Machine Tricep Press','tri',['chest','sh'],'push',['triceppress'],1,1.5,5,'kg',20,'手肘微收貼近身體兩側，下壓時呼氣伸直手臂，回放時控制速度不聳肩。','triceppress'),
+X('shoulderpress','機械式肩推','Machine Shoulder Press','sh',['tri'],'push',['shoulderpress'],1,1.5,5,'kg',15,'調整座椅使握把與肩膀同高，核心收緊、背部貼緊椅背向上推起，頂端手肘不鎖死。','shoulderpress'),
+X('backextension','坐姿背部伸展','Seated Back Extension','back',['glute','core'],'hinge',['backext'],1,1.5,5,'kg',25,'骨盆固定於座椅，靠下背發力將滾輪向後推至軀幹打直，避免過度後仰折腰。','backext'),
+X('pronelegcurl','趴姿腿彎舉','Prone Leg Curl','ham',['calf'],'hinge',['pronelegcurl'],1,1.5,5,'kg',20,'膝蓋對齊機器轉軸，滾墊置於阿基里斯腱上方，勾腿時髖部貼緊軟墊不翹起。','pronelegcurl'),
+X('torsorotation','腰部旋轉訓練','Torso Rotation','core',[],'core',['torsorot'],1,1.5,5,'kg',15,'雙膝夾緊固定下半身，利用腹斜肌帶動上半身緩慢旋轉，兩側皆需平衡訓練。','torsorot'),
 const BYID=Object.fromEntries(EX.map(e=>[e.id,e]));
 const GOALS={muscle:'增肌',str:'力量',fat:'減脂',health:'健康'};
 const COUNT={30:4,45:5,60:6,75:7};
@@ -144,6 +149,16 @@ const POSE={
        {h:[50,5],l:[[50,12,50,40],[50,40,51,58,50,70],[50,70,58,78],[50,15,50,28,50,38]],p:[['r',46,78,18,6]]}],
  lpcalf:[{h:[22,37],l:[[25,44,38,64],[38,64,58,52,66,54],[26,46,34,54,38,62]],p:[['l',18,42,34,68],['r',30,64,16,4],['l',64,44,70,64]]},
          {h:[22,37],l:[[25,44,38,64],[38,64,58,52,68,48],[26,46,34,54,38,62]],p:[['l',18,42,34,68],['r',30,64,16,4],['l',66,38,72,58]]}],
+ triceppress:[{l:[[[42,34],[42,58]],[[42,58],[58,58],[58,84]],[[42,38],[36,46],[48,44]]],p:[{t:'r',x:30,y:30,w:8,h:54},{t:'l',x1:48,y1:44,x2:60,y2:38}]},
+              {l:[[[42,34],[42,58]],[[42,58],[58,58],[58,84]],[[42,38],[44,50],[48,60]]],p:[{t:'r',x:30,y:30,w:8,h:54},{t:'l',x1:48,y1:60,x2:60,y2:54}]}],
+ shoulderpress:[{l:[[[40,36],[40,60]],[[40,60],[56,60],[56,84]],[[40,38],[32,42],[38,30]]],p:[{t:'r',x:30,y:32,w:8,h:52},{t:'l',x1:38,y1:30,x2:52,y2:30}]},
+                 {l:[[[40,36],[40,60]],[[40,60],[56,60],[56,84]],[[40,38],[39,26],[40,14]]],p:[{t:'r',x:30,y:32,w:8,h:52},{t:'l',x1:40,y1:14,x2:54,y2:14}]}],
+ backext:[{l:[[[52,38],[40,60]],[[40,60],[56,60],[56,84]],[[49,43],[54,52],[58,58]]],p:[{t:'r',x:34,y:58,w:10,h:26},{t:'l',x1:52,y1:38,x2:44,y2:46}]},
+          {l:[[[36,36],[40,60]],[[40,60],[56,60],[56,84]],[[37,42],[44,50],[50,56]]],p:[{t:'r',x:34,y:58,w:10,h:26},{t:'l',x1:36,y1:36,x2:32,y2:44}]}],
+ pronelegcurl:[{l:[[[30,54],[54,54]],[[54,54],[70,54],[84,54]],[[32,54],[26,62],[32,66]]],p:[{t:'r',x:28,y:56,w:44,h:28},{t:'c',x:82,y:51,r:3}]},
+               {l:[[[30,54],[54,54]],[[54,54],[70,54],[66,38]],[[32,54],[26,62],[32,66]]],p:[{t:'r',x:28,y:56,w:44,h:28},{t:'c',x:63,y:38,r:3}]}],
+ torsorot:[{l:[[[46,34],[46,58]],[[46,58],[60,58],[60,84]],[[46,38],[56,40],[54,46]]],p:[{t:'r',x:38,y:58,w:14,h:26},{t:'l',x1:54,y1:34,x2:54,y2:48}]},
+           {l:[[[46,34],[46,58]],[[46,58],[60,58],[60,84]],[[46,38],[36,40],[38,46]]],p:[{t:'r',x:38,y:58,w:14,h:26},{t:'l',x1:38,y1:34,x2:38,y2:48}]}]
 };
 POSE.press=POSE.hpress;
 /* 繪製：把每段折線依位置判斷成軀幹／腿／手臂，畫成有厚度、有輪廓的人形；主要肌群用紅色標示 */
