@@ -5,7 +5,7 @@ const MUS={chest:'胸',back:'背',shoulders:'肩',biceps:'二頭',triceps:'三�
 const MUS_ORDER=['chest','back','shoulders','biceps','triceps','core','quads','posterior','calves'];
 const BIG=['chest','back','quads','posterior'];
 const UPPER=['chest','back','shoulders','biceps','triceps'],LOWER=['quads','posterior','calves','core'];
-const EQ={barbell:'槓鈴',rack:'深蹲架',bench:'臥推椅',db:'啞鈴',kb:'壺鈴',cable:'纜繩機',lat:'滑輪下拉機',row:'坐姿划船機',chestpress:'胸推機',pecdeck:'蝴蝶機',smith:'史密斯機',legpress:'腿推機',legext:'腿伸屈機',legcurl:'腿彎舉機',pullup:'引體向上架',dip:'雙槓'};
+EQ = {'barbell': '槓鈴', 'rack': '深蹲架', 'bench': '臥推椅', 'db': '啞鈴', 'kb': '壺鈴', 'cable': '纜繩機', 'lat': '滑輪下拉機', 'row': '坐姿划船機', 'chestpress': '胸推機', 'pecdeck': '蝴蝶機', 'smith': '史密斯機', 'legpress': '腿推機', 'legext': '腿伸屈機', 'legcurl': '腿彎舉機', 'pullup': '引體向上架', 'dip': '雙槓', 'triceppress': '三頭下壓機', 'shoulderpress': '肩推機', 'backext': '坐姿背部伸展機', 'pronelegcurl': '趴姿彎腿機', 'torsorot': '腰部旋轉訓練機'}
 const MACHINE=['chestpress','pecdeck','lat','row','legpress','legext','legcurl'];
 
 /* ───── 動作資料：id, 名稱, 英文, 主要肌群, 次要, 動作模式, 器材, 難度, 多關節, 加重單位, 單位, 中等程度起始重量(kg), 要點, 示意圖 ───── */
