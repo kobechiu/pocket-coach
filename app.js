@@ -908,4 +908,11 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 if(!S.profile&&!S.obSkipped&&S.ob.step===0&&!S.ob.ans.exp)S.ob.step=-1;
 render();
 window.__zj={get S(){return S},EX,POSE,makePlan,todayPlanMs,suggest,startW,figure,drawPose,lerpPose};
+
+// 離線使用只在 HTTPS 或 localhost 啟用，直接開本機檔案仍能正常訓練。
+if (location.protocol !== 'file:' && window.isSecureContext && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js', {updateViaCache:'none'})
+    .catch(err => console.warn('無法啟用離線功能', err));
+  window.addEventListener('online', () => { loadCrowd(); loadWeekly(); });
+}
 })();
