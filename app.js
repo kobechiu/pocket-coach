@@ -288,7 +288,68 @@ const CROWD_URL =
 
 // 記錄目前的資料讀取狀態
 let crowd = { state: 'loading' };
+/* ───── 每週健身中心平均人數 #5 ───── */
 
+// 歷史人數資料來源
+const WEEKLY_URL =
+  'https://raw.githubusercontent.com/kobechiu/gym-crowd/main/data/weekly_avg.json';
+
+// 紀錄資料讀取狀態
+let weekly = { state: 'loading' };
+
+// 取得每週各時段的平均人數
+async function loadWeekly() {
+  try {
+    const res = await fetch(WEEKLY_URL, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10000)
+    });
+
+    if (!res.ok) {
+      throw new Error('歷史資料讀取失敗');
+    }
+
+    const data = await res.json();
+
+    // 檢查資料格式
+    if (
+      !Array.isArray(data.gym) ||
+      data.gym.length !== 7 ||
+      !data.gym.every(day => Array.isArray(day.slots)) ||
+      !Number.isInteger(data.range?.days) ||
+      data.range.days <= 0
+    ) {
+      throw new Error('歷史資料格式錯誤');
+    }
+
+    // 儲存成功取得的資料
+    weekly = {
+      state: 'ok',
+      gym: data.gym,
+      days: data.range.days,
+      updated: data.updated,
+      best: data.best_capacity
+    };
+
+  } catch {
+    // 網路異常或資料讀取失敗
+    weekly = { state: 'error' };
+  }
+
+  // 只更新健身中心卡片
+  const el = document.getElementById('crowd');
+
+  if (el) {
+    el.outerHTML = crowdCard();
+  }
+}
+
+// 開啟網頁時讀取歷史資料
+loadWeekly();
+
+// 每小時重新取得一次歷史資料
+setInterval(loadWeekly, 60 * 60 * 1000);
+   
 // 從 GitHub 取得最新健身房人數
 async function loadCrowd() {
   try {
@@ -409,34 +470,7 @@ function crowdCard() {
     `;
   }
 
-  // 保留原本的歷史人數散點圖，之後由 #5 替換
-  const X = h => 12 + (h - 6) / 17 * 276;
-  const Y = c => 66 - c / NTU.max * 58;
-
-  const pts = NTU.pts
-    .filter(p => p[1] >= 6)
-    .map(([day, h, c]) => `
-      <circle cx="${X(h)}"
-              cy="${Y(c)}"
-              r="3"
-              fill="var(--rest)"
-              opacity=".75">
-        <title>
-          週${esc(day)} ${Math.floor(h)}點：${c} 人
-        </title>
-      </circle>
-    `).join('');
-
-  const ticks = [6, 9, 12, 15, 18, 21]
-    .map(h => `
-      <text x="${X(h)}"
-            y="80"
-            text-anchor="middle">
-        ${h}
-      </text>
-    `).join('');
-
-  // 組合完整的人數卡片
+  // 組合即時人數與熱度圖
   return `
     <section id="crowd">
       <h2>台大健身中心</h2>
@@ -450,41 +484,242 @@ function crowdCard() {
           資料來源：臺大體育室場地租借系統
         </div>
 
-        <svg viewBox="0 0 300 84"
-             role="img"
-             aria-label="11/10 至 11/16 歷史人數">
+      </div>
 
-          <line x1="12"
-                x2="288"
-                y1="${Y(NTU.best)}"
-                y2="${Y(NTU.best)}"
-                stroke="var(--warn)"
-                stroke-dasharray="4 3"/>
+      ${heatmapCard()}
 
-          <text x="288"
-                y="${Y(NTU.best)-3}"
-                text-anchor="end">
-            最適 80
-          </text>
+    </section>
+  `;
+}
 
-          <line x1="12"
-                x2="288"
-                y1="66"
-                y2="66"
-                stroke="var(--line)"/>
 
-          ${pts}
-          ${ticks}
+/* ───── 每週人數熱度圖與時段推薦 #5 ───── */
 
-        </svg>
+function heatmapCard() {
 
-        <div class="small muted"
-             style="grid-column:1/-1">
-          散點圖為 11/10–11/16 的歷史資料
-        </div>
+  // 狀態一：讀取中
+  if (weekly.state === 'loading') {
+    return `
+      <div class="panel">
+        <span class="small muted">
+          正在讀取歷史人數資料…
+        </span>
+      </div>
+    `;
+  }
+
+  // 狀態二：讀取失敗
+  if (weekly.state === 'error') {
+    return `
+      <div class="panel">
+        <b>暫時無法取得歷史人數</b>
+        <p class="small muted">
+          其他功能仍可正常使用。
+        </p>
+      </div>
+    `;
+  }
+
+  // 星期名稱
+  const days = ['一','二','三','四','五','六','日'];
+
+  // 取得台灣目前的星期與時間
+  const now = new Date(Date.now() + 8 * 60 * 60 * 1000);
+
+  const today = (now.getUTCDay() + 6) % 7;
+
+  const currentMinutes =
+    now.getUTCHours() * 60 + now.getUTCMinutes();
+
+  // 熱度圖的五種顏色
+  const colors = [
+    '#dbe6f7',
+    '#b0c8ee',
+    '#7ea5e2',
+    '#4b7fd0',
+    '#2860bd'
+  ];
+
+  // 根據平均人數決定顏色
+  function getColor(avg) {
+    if (avg < 20) return colors[0];
+    if (avg < 40) return colors[1];
+    if (avg < 60) return colors[2];
+    if (avg < 80) return colors[3];
+    return colors[4];
+  }
+
+  // 將時間轉成分鐘
+  function toMinutes(time) {
+    const [hour, minute] = time.split(':').map(Number);
+    return hour * 60 + minute;
+  }
+
+  // 找出今天的歷史資料
+  const todayData = weekly.gym.find(
+    day => day.weekday === today
+  );
+
+  // 找出今天剩餘且資料足夠的時段
+  const candidates = (todayData?.slots || [])
+    .filter(slot =>
+      typeof slot.time === 'string' &&
+      /^\d{2}:(00|30)$/.test(slot.time) &&
+      toMinutes(slot.time) >= currentMinutes &&
+      toMinutes(slot.time) < 22 * 60 &&
+      slot.n >= 2 &&
+      Number.isFinite(slot.avg) &&
+      slot.avg >= 0
+    );
+
+  // 選出平均人數最少的三個時段
+  const bestSlots = candidates
+    .sort((a, b) => a.avg - b.avg)
+    .slice(0, 3)
+    .sort((a, b) => toMinutes(a.time) - toMinutes(b.time));
+
+  // 製作推薦時段卡片
+  let recommendation = '';
+
+  if (bestSlots.length > 0) {
+
+    recommendation = `
+      <div class="best">
+        ${bestSlots.map(slot => `
+          <span>
+            ${slot.time}
+            <small>平均約 ${Math.round(slot.avg)} 人</small>
+          </span>
+        `).join('')}
+      </div>
+    `;
+
+  } else {
+
+    recommendation = `
+      <p class="small muted">
+        今天剩餘時段沒有足夠的歷史資料，
+        或已無可推薦的時段。
+      </p>
+    `;
+
+  }
+
+  // 製作每週人數熱度圖
+  let heatmap = '';
+
+  days.forEach((label, index) => {
+
+    const dayData = weekly.gym.find(
+      day => day.weekday === index
+    );
+
+    // 今天所在的列加上粗框
+    heatmap += `
+      <div class="hr${index === today ? ' today' : ''}">
+        <span class="d">${label}</span>
+    `;
+
+    // 每30分鐘一格，從06:00到22:00
+    for (let i = 0; i < 32; i++) {
+
+      const hour = 6 + Math.floor(i / 2);
+
+      const minute = i % 2 === 0 ? '00' : '30';
+
+      const time =
+        String(hour).padStart(2, '0') + ':' + minute;
+
+      // 尋找對應時段的平均人數
+      const slot = dayData?.slots.find(
+        item => item.time === time
+      );
+
+      // 閉館或沒有資料
+      if (!slot || !Number.isFinite(slot.avg)) {
+
+        heatmap += `
+          <i class="c closed"
+             title="星期${label} ${time} 閉館或無資料">
+          </i>
+        `;
+
+      } else {
+
+        // 有資料時根據人數呈現不同顏色
+        const color = getColor(slot.avg);
+
+        heatmap += `
+          <i class="c"
+             style="background:${color}"
+             title="星期${label} ${time} 平均 ${slot.avg} 人">
+          </i>
+        `;
+
+      }
+    }
+
+    heatmap += '</div>';
+  });
+
+  // 製作顏色圖例
+  const legend = colors.map(color => `
+    <i style="background:${color}"></i>
+  `).join('');
+
+  // 回傳完整畫面
+  return `
+    <div class="panel heatmap-panel">
+
+      <h3>今天接下來人比較少的時段</h3>
+
+      ${recommendation}
+
+      <h3>每週各時段平均人數</h3>
+
+      <div class="heat">
+        ${heatmap}
+      </div>
+
+      <div class="heat-axis">
+        <i></i>
+        <span>6</span>
+        <span>9</span>
+        <span>12</span>
+        <span>15</span>
+        <span>18</span>
+        <span style="grid-column:span 2">21</span>
+      </div>
+
+      <div class="heat-legend">
+
+        <span>人少</span>
+
+        <span class="ramp">
+          ${legend}
+        </span>
+
+        <span>人多</span>
+
+        <span>
+          <i class="closed-key"></i>
+          閉館或無資料
+        </span>
+
+        <span>粗框＝今天</span>
 
       </div>
-    </section>
+
+      <p class="small muted">
+        依據過去 ${weekly.days} 天的歷史資料統計，
+        每格代表 30 分鐘。
+      </p>
+
+      <p class="small muted">
+        資料來源：臺大體育室場地租借系統
+      </p>
+
+    </div>
   `;
 }
 
