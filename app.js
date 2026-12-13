@@ -69,7 +69,7 @@ X('torsorotation','腰部旋轉訓練','Torso Rotation','core',[],'core',['torso
 const BYID=Object.fromEntries(EX.map(e=>[e.id,e]));
 const GOALS={muscle:'增肌',str:'力量',fat:'減脂',health:'健康'};
 const COUNT={30:4,45:5,60:6,75:7};
-const LV={low:'低',mid:'中',high:'高'},LVM={low:.6,mid:1,high:1.4};
+const LV={low:'低',mid:'中',high:'高'};
 const EXP={none:'完全沒練過',lt6:'不到半年',gt6:'半年以上'};
 const FEEL={light:'太輕',ok:'剛好',heavy:'太重'},FEELD={light:1,ok:0,heavy:-1};
 
@@ -209,8 +209,19 @@ function phase(c){return c<.14?0:c<.47?ease((c-.14)/.33):c<.62?1:c<.95?1-ease((c
   setTimeout(loop,40)})();
 
 /* ───── 台大健身中心人數（收集程式 11/10–11/16 的實際資料） ───── */
-const NTU={best:80,max:161,latest:{t:'11/16 15:59',c:93},pts:[['一',9.6,59],['一',10.4,46],['一',18.1,94],['二',1.7,0],['二',6.5,15],['二',10.2,47],['二',17.5,77],['三',7.5,20],['三',12.1,72],['三',20.6,36],['四',4.4,0],['四',9.3,126],['四',16,90],['四',23.9,3],['五',5.7,0],['五',9.8,47],['五',16.2,51],['五',23.1,3],['六',3.9,0],['六',7.5,0],['六',10.9,30],['六',18.1,18],['日',1,0],['日',9.3,40],['日',16,93]]};
-
+const NTU = {
+  best: 80,
+  max: 161,
+  pts: [
+    ['一',9.6,59],['一',10.4,46],['一',18.1,94],
+    ['二',1.7,0],['二',6.5,15],['二',10.2,47],['二',17.5,77],
+    ['三',7.5,20],['三',12.1,72],['三',20.6,36],
+    ['四',4.4,0],['四',9.3,126],['四',16,90],['四',23.9,3],
+    ['五',5.7,0],['五',9.8,47],['五',16.2,51],['五',23.1,3],
+    ['六',3.9,0],['六',7.5,0],['六',10.9,30],['六',18.1,18],
+    ['日',1,0],['日',9.3,40],['日',16,93]
+  ]
+};
 /* ───── 狀態與儲存 ───── */
 const KEY='zujian-proto-v2';
 const DAY=864e5;
@@ -231,26 +242,13 @@ const fmtW=w=>Number.isInteger(+w)?String(+w):String(+(+w).toFixed(2));
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const maxLv=()=>P().exp==='none'?1:2;
 function lastTrained(){const t={};for(const h of S.history)for(const en of h.entries){const e=BYID[en.id];if(!e||!en.sets.length)continue;if(!t[e.m]||h.t>t[e.m])t[e.m]=h.t}return t}
-function recovery(){const t=lastTrained(),now=Date.now(),out={};for(const m of MUS_ORDER){if(!t[m]){out[m]={st:'ready',h:Infinity,txt:'還沒有紀錄'};continue}const h=(now-t[m])/36e5;out[m]={st:h<48?'fresh':h<72?'mid':'ready',h,txt:h<24?Math.max(1,Math.round(h))+' 小時前練過':Math.floor(h/24)+' 天前練過'}}return out}
+function recovery(){const t=lastTrained(),now=Date.now(),out={};for(const m of MUS_ORDER){if(!t[m]){out[m]={st:'ready',h:Infinity,txt:'還沒有紀錄'};continue}const h=(now-t[m])/36e5;out[m]={st:Logic.recoveryStatus(h),h,txt:h<24?Math.max(1,Math.round(h))+' 小時前練過':Math.floor(h/24)+' 天前練過'}}return out}
 function lastSets(id){let best=null;for(const h of S.history){const en=h.entries.find(x=>x.id===id&&x.sets.length);if(en&&(!best||h.t>best.t))best={t:h.t,sets:en.sets}}return best}
 function avail(e,occ){return e.eq.every(q=>S.gym[q]&&!(occ||[]).includes(q))}
-function minW(e){return e.eq.includes('barbell')?20:(e.inc||2.5)}
-function startW(e,lvl){const bw=+(P().bw||0),sc=bw?clamp(bw/65,.8,1.25):1,step=e.inc||2.5;let w=Math.round(e.st*LVM[lvl]*sc/step)*step;return +Math.max(minW(e),w).toFixed(2)}
-function rx(e){const g=P().goal;
-  if(e.unit==='sec')return{sets:3,lo:20,hi:40,rest:60};
-  if(g==='str'){if(P().exp==='none')return e.comp?{sets:3,lo:6,hi:8,rest:120}:{sets:3,lo:8,hi:12,rest:75};return e.comp?{sets:4,lo:4,hi:6,rest:180}:{sets:3,lo:8,hi:12,rest:90}}
-  if(g==='fat')return e.comp?{sets:3,lo:12,hi:15,rest:60}:{sets:3,lo:15,hi:20,rest:45};
-  if(g==='health')return e.comp?{sets:3,lo:10,hi:12,rest:75}:{sets:2,lo:12,hi:15,rest:60};
-  return e.comp?{sets:3,lo:8,hi:12,rest:90}:{sets:3,lo:10,hi:15,rest:60}}
-function suggest(e,r,lvl){const last=lastSets(e.id),u=e.unit==='sec'?'秒':'下',bw=e.unit==='bw'||e.unit==='sec';
-  if(!last){if(bw)return{w:0,reps:r.lo,cls:'',first:true,txt:`第一次做：先做 ${r.lo} ${u}，動作穩定最重要。`};
-    const w=startW(e,lvl);return{w,reps:r.lo,cls:'',first:true,txt:`第一次做：依「${LV[lvl]}」程度，建議從 ${fmtW(w)} kg 開始。每組做完告訴我們感覺，會自動調整。`}}
-  const top=Math.max(...last.sets.map(s=>s.r)),w=Math.max(...last.sets.map(s=>s.w||0)),fs=last.sets.map(s=>s.f).filter(Boolean),
-    light=fs.filter(f=>f==='light').length,heavy=fs.filter(f=>f==='heavy').length,allTop=last.sets.length>=2&&last.sets.every(s=>s.r>=r.hi);
-  if(bw){if(heavy>fs.length/2)return{w:0,reps:Math.max(r.lo-2,3),cls:'down',txt:`上次覺得太吃力，這次先做 ${Math.max(r.lo-2,3)} ${u}。`};return{w:0,reps:Math.min(top+1,r.hi+5),cls:allTop||light?'up':'',txt:`上次最多 ${top} ${u}，這次試著多 1 ${u}。`}}
-  if(fs.length&&heavy>fs.length/2){const nw=+Math.max(minW(e),w-e.inc).toFixed(2);return{w:nw,reps:r.lo,cls:'down',txt:`上次多數組覺得太重，這次降到 ${fmtW(nw)} kg，先把動作做穩。`}}
-  if(allTop||(fs.length&&light>fs.length/2)){const nw=+(w+e.inc).toFixed(2);return{w:nw,reps:r.lo,cls:'up',txt:`上次${allTop?`每組都做到 ${r.hi} 下`:'多數組覺得太輕'}，加到 ${fmtW(nw)} kg。`}}
-  return{w,reps:Math.min(r.hi,top),cls:'',txt:`維持 ${fmtW(w)} kg，每組試著比上次多做 1 下（上次最多 ${top} 下）。`}}
+const minW = e => Logic.minW(e);
+const startW = (e, lvl) => Logic.startW(e, lvl, +(P().bw || 0));
+const rx = e => Logic.rx(e, P());
+function suggest(e,r,lvl){ return Logic.suggest(e, r, lvl, lastSets(e.id), +(P().bw || 0)); }
 function mkEntry(e,lvl){lvl=lvl||P().strength||'mid';const r=rx(e),sg=suggest(e,r,lvl);return{id:e.id,rx:r,sg,lvl,sets:Array.from({length:r.sets},()=>({w:sg.w,r:sg.reps,done:false}))}}
 function score(e,ctx){let s=0;if(ctx.first&&e.comp)s+=4;if(!ctx.first&&!e.comp)s+=1;if(!ctx.pats.has(e.pat))s+=2;if(lastSets(e.id))s+=1.5;if(P().exp==='none'&&e.eq.some(q=>MACHINE.includes(q)))s+=2.5;return s}
 function makePlan(ms){
@@ -298,13 +296,447 @@ function renderOnboarding(){const o=S.ob,step=o.step;
   h+=`<div class="row">${step>0?`<button class="btn sm ghost" type="button" data-act="ob-back">← 上一題</button>`:''}</div></div>`;
   V.innerHTML=h}
 
-function crowdCard(){const L=NTU.latest,ratio=L.c/NTU.best,lv=ratio<.5?['low','人少']:ratio<=1?['mid','適中']:['high','擁擠'];
-  const X=h=>12+(h-6)/(23-6)*276,Y=c=>66-c/NTU.max*58;
-  let pts=NTU.pts.filter(p=>p[1]>=6).map(p=>`<circle cx="${X(p[1]).toFixed(1)}" cy="${Y(p[2]).toFixed(1)}" r="3" fill="var(--rest)" opacity=".75"><title>週${p[0]} ${Math.floor(p[1])}點：${p[2]} 人</title></circle>`).join('');
-  const ticks=[6,9,12,15,18,21].map(h=>`<text x="${X(h)}" y="80" text-anchor="middle">${h}</text>`).join('');
-  return`<h2>台大健身中心</h2><div class="panel crowd"><div><span class="big">${L.c}</span> 人</div><div class="stack" style="gap:3px"><span><span class="lv ${lv[0]}">${lv[1]}</span></span><span class="small muted">最適 ${NTU.best} 人 · 上限 ${NTU.max} 人 · ${L.t} 的資料</span></div>
-   <svg viewBox="0 0 300 84" role="img" aria-label="上週各時段觀察到的人數，共 ${NTU.pts.length} 筆"><line x1="12" x2="288" y1="${Y(NTU.best)}" y2="${Y(NTU.best)}" stroke="var(--warn)" stroke-dasharray="4 3" stroke-width="1.2"/><text x="288" y="${Y(NTU.best)-3}" text-anchor="end">最適 80</text><line x1="12" x2="288" y1="66" y2="66" stroke="var(--line)"/>${pts}${ticks}</svg>
-   <p class="small muted" style="grid-column:1/-1">點是上週各時段實際收集到的人數（橫軸為幾點），目前只有 ${NTU.pts.length} 筆，資料累積後會改成「平常幾點人最少」。</p></div>`}
+/* ───── 台大健身中心即時人數 ───── */
+
+const CROWD_URL =
+  'https://raw.githubusercontent.com/kobechiu/gym-crowd/main/data/latest.json';
+
+// 記錄目前的資料讀取狀態
+let crowd = { state: 'loading' };
+/* ───── 每週健身中心平均人數 #5 ───── */
+
+// 歷史人數資料來源
+const WEEKLY_URL =
+  'https://raw.githubusercontent.com/kobechiu/gym-crowd/main/data/weekly_avg.json';
+
+// 紀錄資料讀取狀態
+let weekly = { state: 'loading' };
+
+// 取得每週各時段的平均人數
+async function loadWeekly() {
+  try {
+    const res = await fetch(WEEKLY_URL, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10000)
+    });
+
+    if (!res.ok) {
+      throw new Error('歷史資料讀取失敗');
+    }
+
+    const data = await res.json();
+
+    // 檢查資料格式
+    if (
+      !Array.isArray(data.gym) ||
+      data.gym.length !== 7 ||
+      !data.gym.every(day => Array.isArray(day.slots)) ||
+      !Number.isInteger(data.range?.days) ||
+      data.range.days <= 0
+    ) {
+      throw new Error('歷史資料格式錯誤');
+    }
+
+    // 儲存成功取得的資料
+    weekly = {
+      state: 'ok',
+      gym: data.gym,
+      days: data.range.days,
+      updated: data.updated,
+      best: data.best_capacity
+    };
+
+  } catch {
+    // 網路異常或資料讀取失敗
+    weekly = { state: 'error' };
+  }
+
+  // 只更新健身中心卡片
+  const el = document.getElementById('crowd');
+
+  if (el) {
+    el.outerHTML = crowdCard();
+  }
+}
+
+// 開啟網頁時讀取歷史資料
+loadWeekly();
+
+// 每小時重新取得一次歷史資料
+setInterval(loadWeekly, 60 * 60 * 1000);
+   
+// 從 GitHub 取得最新健身房人數
+async function loadCrowd() {
+  try {
+    const res = await fetch(CROWD_URL, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10000)
+    });
+
+    // 確認資料是否成功取得
+    if (!res.ok) {
+      throw new Error('讀取失敗');
+    }
+
+    // 將 JSON 資料轉換成 JavaScript 物件
+    const data = await res.json();
+
+    // 取得台大綜合體育館健身中心的資料
+    const { count, capacity } =
+      data.venues['台大綜合體育館'].gym;
+
+    const updated = Date.parse(data.updated);
+
+    // 檢查資料是否正常
+    if (
+      !Number.isInteger(count) ||
+      count < 0 ||
+      !Number.isInteger(capacity) ||
+      capacity <= 0 ||
+      count > capacity ||
+      !Number.isFinite(updated)
+    ) {
+      throw new Error('資料格式錯誤');
+    }
+
+    // 成功取得資料
+    crowd = {
+      state: 'ok',
+      count,
+      capacity,
+      updated
+    };
+
+  } catch {
+    // 網路異常或資料讀取失敗
+    crowd = { state: 'error' };
+  }
+
+  // 只更新人數卡片，避免影響其他功能
+  const el = document.getElementById('crowd');
+
+  if (el) {
+    el.outerHTML = crowdCard();
+  }
+}
+
+// 產生健身中心人數卡片
+function crowdCard() {
+
+  // 狀態一：讀取中
+  let info = '<span>讀取最新人數中…</span>';
+
+  // 狀態二：讀取失敗
+  if (crowd.state === 'error') {
+    info = `
+      <div style="grid-column:1/-1">
+        <b>暫時無法取得人數</b>
+        <div class="small muted">
+          其他功能照常使用，稍後會自動重試。
+        </div>
+      </div>
+    `;
+
+  } else if (crowd.state === 'ok') {
+
+    const { count, capacity, updated } = crowd;
+
+    // 計算資料距離現在多久
+    const age = Math.max(0, Date.now() - updated);
+    const minutes = Math.floor(age / 60000);
+
+    // 超過30分鐘視為資料可能過舊
+    const stale = age > 30 * 60000;
+
+    // 判斷健身房擁擠程度
+    const [color, label] =
+      count < NTU.best / 2
+        ? ['low', '人少']
+        : count <= NTU.best
+        ? ['mid', '適中']
+        : ['high', '擁擠'];
+
+    // 資料過舊時降低透明度
+    const opacity = stale ? 0.45 : 1;
+
+    // 狀態三、四：正常顯示或資料過舊
+    info = `
+      <div style="opacity:${opacity}">
+        <span class="big">${count}</span> 人
+      </div>
+
+      <div class="stack" style="gap:3px">
+        <span>
+          <span class="lv ${color}"
+                style="opacity:${opacity}">
+            ${label}
+          </span>
+        </span>
+
+        <span class="small muted">
+          最適 ${NTU.best} 人 · 上限 ${capacity} 人
+        </span>
+
+        <span class="small muted">
+          ${stale ? '資料可能過舊：' : ''}
+          更新於 ${minutes} 分鐘前
+        </span>
+      </div>
+    `;
+  }
+
+  // 組合即時人數與熱度圖
+  return `
+    <section id="crowd">
+      <h2>台大健身中心</h2>
+
+      <div class="panel crowd">
+
+        ${info}
+
+        <div class="small muted"
+             style="grid-column:1/-1">
+          資料來源：臺大體育室場地租借系統
+        </div>
+
+      </div>
+
+      ${heatmapCard()}
+
+    </section>
+  `;
+}
+
+
+/* ───── 每週人數熱度圖與時段推薦 #5 ───── */
+
+function heatmapCard() {
+
+  // 狀態一：讀取中
+  if (weekly.state === 'loading') {
+    return `
+      <div class="panel">
+        <span class="small muted">
+          正在讀取歷史人數資料…
+        </span>
+      </div>
+    `;
+  }
+
+  // 狀態二：讀取失敗
+  if (weekly.state === 'error') {
+    return `
+      <div class="panel">
+        <b>暫時無法取得歷史人數</b>
+        <p class="small muted">
+          其他功能仍可正常使用。
+        </p>
+      </div>
+    `;
+  }
+
+  // 星期名稱
+  const days = ['一','二','三','四','五','六','日'];
+
+  // 取得台灣目前的星期與時間
+  const now = new Date(Date.now() + 8 * 60 * 60 * 1000);
+
+  const today = (now.getUTCDay() + 6) % 7;
+
+  const currentMinutes =
+    now.getUTCHours() * 60 + now.getUTCMinutes();
+
+  // 根據平均人數決定顏色等級 0–4（顏色寫在 style.css 的 .lv0–.lv4，深色模式也看得清楚）
+  function getLevel(avg) {
+    if (avg < 20) return 0;
+    if (avg < 40) return 1;
+    if (avg < 60) return 2;
+    if (avg < 80) return 3;
+    return 4;
+  }
+
+  // 將時間轉成分鐘
+  function toMinutes(time) {
+    const [hour, minute] = time.split(':').map(Number);
+    return hour * 60 + minute;
+  }
+
+  // 找出今天的歷史資料
+  const todayData = weekly.gym.find(
+    day => day.weekday === today
+  );
+
+  // 找出今天剩餘且資料足夠的時段
+  const candidates = (todayData?.slots || [])
+    .filter(slot =>
+      typeof slot.time === 'string' &&
+      /^\d{2}:(00|30)$/.test(slot.time) &&
+      toMinutes(slot.time) >= currentMinutes &&
+      toMinutes(slot.time) < 22 * 60 &&
+      slot.n >= 2 &&
+      Number.isFinite(slot.avg) &&
+      slot.avg >= 0
+    );
+
+  // 選出平均人數最少的三個時段
+  const bestSlots = candidates
+    .sort((a, b) => a.avg - b.avg)
+    .slice(0, 3)
+    .sort((a, b) => toMinutes(a.time) - toMinutes(b.time));
+
+  // 製作推薦時段卡片
+  let recommendation = '';
+
+  if (bestSlots.length > 0) {
+
+    recommendation = `
+      <div class="best">
+        ${bestSlots.map(slot => `
+          <span>
+            ${slot.time}
+            <small>平均約 ${Math.round(slot.avg)} 人</small>
+          </span>
+        `).join('')}
+      </div>
+    `;
+
+  } else {
+
+    recommendation = `
+      <p class="small muted">
+        今天剩餘時段沒有足夠的歷史資料，
+        或已無可推薦的時段。
+      </p>
+    `;
+
+  }
+
+  // 產生熱度圖：step 是每格幾分鐘（30 給電腦、60 給手機）
+  function buildHeat(step) {
+    let html = '';
+
+    days.forEach((label, index) => {
+
+      const dayData = weekly.gym.find(
+        day => day.weekday === index
+      );
+
+      // 今天所在的列加上粗框
+      html += `<div class="hr${index === today ? ' today' : ''}"><span class="d">${label}</span>`;
+
+      // 從06:00到22:00
+      for (let m = 6 * 60; m < 22 * 60; m += step) {
+
+        const time = hhmm(m);
+        const range = time + '–' + hhmm(m + step);
+
+        // 這一格涵蓋的半小時資料（1 小時一格時取兩筆的平均）
+        const vals = [];
+        for (let k = m; k < m + step; k += 30) {
+          const slot = dayData?.slots.find(item => item.time === hhmm(k));
+          if (slot && Number.isFinite(slot.avg)) vals.push(slot.avg);
+        }
+
+        // 閉館或沒有資料
+        if (!vals.length) {
+          const t = `星期${label} ${range} 閉館或無資料`;
+          html += `<i class="c closed" data-act="heat" data-t="${t}" title="${t}"></i>`;
+          continue;
+        }
+
+        // 有資料時根據人數呈現不同顏色
+        const avg = Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
+        const t = `星期${label} ${range} 平均 ${avg} 人`;
+        html += `<i class="c lv${getLevel(avg)}" data-act="heat" data-t="${t}" title="${t}"></i>`;
+      }
+
+      html += '</div>';
+    });
+
+    return html;
+  }
+
+  // 分鐘轉成 HH:MM
+  function hhmm(m) {
+    return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+  }
+
+  // 製作顏色圖例
+  const legend = [0, 1, 2, 3, 4].map(n => `<i class="lv${n}"></i>`).join('');
+
+  // 回傳完整畫面
+  return `
+    <div class="panel heatmap-panel">
+
+      <h3>今天接下來人比較少的時段</h3>
+
+      ${recommendation}
+
+      <h3>每週各時段平均人數</h3>
+
+      <div class="heat h30">
+        ${buildHeat(30)}
+      </div>
+
+      <div class="heat h60">
+        ${buildHeat(60)}
+      </div>
+
+      <div class="heat-axis h30">
+        <i></i>
+        <span>6</span>
+        <span>9</span>
+        <span>12</span>
+        <span>15</span>
+        <span>18</span>
+        <span style="grid-column:span 2">21</span>
+      </div>
+
+      <div class="heat-axis h60">
+        <i></i>
+        <span>6</span>
+        <span>9</span>
+        <span>12</span>
+        <span>15</span>
+        <span>18</span>
+        <span style="grid-column:span 1">21</span>
+      </div>
+
+      <p class="heat-info" id="heatInfo">點格子看平均人數</p>
+
+      <div class="heat-legend">
+
+        <span>人少</span>
+
+        <span class="ramp">
+          ${legend}
+        </span>
+
+        <span>人多</span>
+
+        <span>
+          <i class="closed-key"></i>
+          閉館或無資料
+        </span>
+
+        <span>粗框＝今天</span>
+
+      </div>
+
+      <p class="small muted">
+        依據過去 ${weekly.days} 天的歷史資料統計，
+        每格代表 30 分鐘（手機上每格 1 小時）。
+      </p>
+
+    </div>
+  `;
+}
+
+// 開啟網頁時立即讀取一次
+loadCrowd();
+
+// 每5分鐘自動重新取得最新人數
+setInterval(loadCrowd, 5 * 60 * 1000);
 /* 肌肉圖：只畫左半邊，右半邊用鏡像（scale(-1,1)），座標以身體中線為 x=0 */
 const BODY_L=`<path d="M0 44 L-10 44 C-20 46 -29 50 -33 56 C-36 62 -32 70 -30 78 L-28 100 C-27 114 -25 124 -26 134 C-27 142 -28 148 -27 156 L0 162 Z"/>
 <path d="M-35 57 C-44 59 -48 70 -47 82 L-48 104 C-49 111 -46 115 -42 115 C-38 115 -36 110 -36 104 L-33 82 C-33 72 -33 63 -35 57 Z"/>
@@ -435,6 +867,8 @@ function finishWorkout(){const a=S.active,entries=a.entries.map(en=>({id:en.id,s
   S.active=null;S.draft=null;stopRest();try{wake&&wake.release()}catch(e){}save();render();scrollTo(0,0)}
 function applyLvl(en,v){const e=BYID[en.id];en.lvl=v;en.sg=suggest(e,en.rx,v);for(const s of en.sets)if(!s.done)s.w=en.sg.w}
 document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');if(!b)return;const d=b.dataset,act=d.act;
+  // 點熱度圖的格子：只更新下方說明，不重畫整個畫面
+  if(act==='heat'){const info=document.getElementById('heatInfo');if(info)info.textContent=d.t;document.querySelectorAll('.heat .c.sel').forEach(c=>c.classList.remove('sel'));b.classList.add('sel');return}
   if(act==='ob-start'){S.ob={step:0,ans:{...(S.profile||{})}}}
   else if(act==='ob-skip'){S.obSkipped=true;S.time=45}
   else if(act==='ob-pick'){const q=OB[S.ob.step];S.ob.ans[q.k]=isNaN(+d.v)?d.v:+d.v;S.ob.step++}
@@ -489,4 +923,11 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 if(!S.profile&&!S.obSkipped&&S.ob.step===0&&!S.ob.ans.exp)S.ob.step=-1;
 render();
 window.__zj={get S(){return S},EX,POSE,makePlan,todayPlanMs,suggest,startW,figure,drawPose,lerpPose};
+
+// 離線使用只在 HTTPS 或 localhost 啟用，直接開本機檔案仍能正常訓練。
+if (location.protocol !== 'file:' && window.isSecureContext && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js', {updateViaCache:'none'})
+    .catch(err => console.warn('無法啟用離線功能', err));
+  window.addEventListener('online', () => { loadCrowd(); loadWeekly(); });
+}
 })();
