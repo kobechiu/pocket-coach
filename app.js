@@ -234,6 +234,11 @@ function defaults(){const gym={};for(const k in EQ)gym[k]=true;return{tab:'today
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){S=null}
 if(!S||!S.gym||!Array.isArray(S.history))S=defaults();
+// 不認得的動作（例如別的版本存的）直接略過，不要讓整個畫面當掉
+if(S.draft&&!Array.isArray(S.draft.items))S.draft=null;
+if(S.draft){S.draft.items=S.draft.items.filter(en=>en&&BYID[en.id]);if(!S.draft.items.length)S.draft=null}
+if(S.active&&!Array.isArray(S.active.entries))S.active=null;
+if(S.active)S.active.entries=S.active.entries.filter(en=>en&&BYID[en.id]);
 for(const k in EQ)if(!(k in S.gym))S.gym[k]=true;   // 舊使用者也補上新增的器材
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 const P=()=>S.profile||{exp:'none',freq:3,time:45,goal:'muscle',strength:'mid'};
@@ -817,7 +822,7 @@ function renderSummary(){const h=S.history.find(x=>x.id===S.summary);if(!h){S.su
   const dur=Math.max(1,Math.round((h.end-h.t)/6e4));
   V.innerHTML=`<h2>訓練完成</h2><div class="panel stack"><div class="stats"><div class="stat"><div class="big">${dur}</div><span>分鐘</span></div><div class="stat"><div class="big">${sets}</div><span>組</span></div><div class="stat"><div class="big">${Math.round(vol).toLocaleString()}</div><span>總量 kg</span></div></div>
   <p class="small muted" style="margin:0">總量＝重量 × 次數的加總，啞鈴以單手重量計，徒手動作不計。</p></div>
-  <h2>下次怎麼練</h2><div class="stack">${h.entries.map(en=>{const e=BYID[en.id],r=rx(e),sg=suggest(e,r,P().strength),best=en.sets.reduce((b,s)=>(s.w||0)*s.r>(b.w||0)*b.r?s:b,en.sets[0]);
+  <h2>下次怎麼練</h2><div class="stack">${h.entries.map(en=>{const e=BYID[en.id];if(!e)return'';const r=rx(e),sg=suggest(e,r,P().strength),best=en.sets.reduce((b,s)=>(s.w||0)*s.r>(b.w||0)*b.r?s:b,en.sets[0]);
     return`<article class="ex"><div class="ex-head"><div><h3>${esc(e.n)}</h3><div class="rx">最佳一組 <span class="num">${e.unit==='bw'||e.unit==='sec'?best.r+(e.unit==='sec'?' 秒':' 下'):wTxt(e,best.w)+' × '+best.r}</span></div></div></div><div class="sugg${sg.cls?' '+sg.cls:''}">${esc(sg.txt)}</div></article>`}).join('')||'<p class="muted">這次沒有打勾的組。</p>'}
   <button class="btn primary" type="button" data-act="done-summary">回到今天</button></div>`}
 
