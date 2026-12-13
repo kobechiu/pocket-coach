@@ -289,12 +289,50 @@ p{margin:0}
   color: var(--ink);
 }
 
+/* 人數等級的顏色：用 --rest 混入底色，深色模式會自動跟著變 */
+.heat .c.lv0, .heat-legend .lv0 { background: color-mix(in srgb, var(--rest) 15%, var(--sunk)) }
+.heat .c.lv1, .heat-legend .lv1 { background: color-mix(in srgb, var(--rest) 35%, var(--sunk)) }
+.heat .c.lv2, .heat-legend .lv2 { background: color-mix(in srgb, var(--rest) 55%, var(--sunk)) }
+.heat .c.lv3, .heat-legend .lv3 { background: color-mix(in srgb, var(--rest) 78%, var(--sunk)) }
+.heat .c.lv4, .heat-legend .lv4 { background: var(--rest) }
+
 /* 每一個30分鐘的小格子 */
 .heat .c {
   display: block;
   height: 20px;
   border-radius: 2.5px;
   background: var(--sunk);
+}
+
+/* 點選的格子 */
+.heat .c.sel {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+/* 點格子後顯示的人數 */
+.heat-info {
+  margin: 8px 0 0;
+  min-height: 1.6em;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+/* 1 小時一格的版本（手機用），電腦上隱藏 */
+.heat.h60,
+.heat-axis.h60 {
+  display: none;
+}
+
+.heat.h60 .hr,
+.heat-axis.h60 {
+  grid-template-columns: 18px repeat(16, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.heat-axis.h60 span {
+  grid-column: span 3;
 }
 
 /* 滑鼠移到格子時顯示外框 */
@@ -384,14 +422,22 @@ p{margin:0}
     font-size: 15px;
   }
 
-  .heat .hr,
-  .heat-axis {
-    grid-template-columns: 18px repeat(32, minmax(0, 1fr));
-    gap: 1px;
+  /* 手機改用 1 小時一格，格子比較寬、比較好點 */
+  .heat.h30,
+  .heat-axis.h30 {
+    display: none;
+  }
+
+  .heat.h60 {
+    display: grid;
+  }
+
+  .heat-axis.h60 {
+    display: grid;
   }
 
   .heat .c {
-    height: 18px;
+    height: 22px;
   }
 
   .best {
