@@ -194,8 +194,19 @@ function phase(c){return c<.14?0:c<.47?ease((c-.14)/.33):c<.62?1:c<.95?1-ease((c
   setTimeout(loop,40)})();
 
 /* ───── 台大健身中心人數（收集程式 11/10–11/16 的實際資料） ───── */
-const NTU={best:80,max:161,latest:{t:'11/16 15:59',c:93},pts:[['一',9.6,59],['一',10.4,46],['一',18.1,94],['二',1.7,0],['二',6.5,15],['二',10.2,47],['二',17.5,77],['三',7.5,20],['三',12.1,72],['三',20.6,36],['四',4.4,0],['四',9.3,126],['四',16,90],['四',23.9,3],['五',5.7,0],['五',9.8,47],['五',16.2,51],['五',23.1,3],['六',3.9,0],['六',7.5,0],['六',10.9,30],['六',18.1,18],['日',1,0],['日',9.3,40],['日',16,93]]};
-
+const NTU = {
+  best: 80,
+  max: 161,
+  pts: [
+    ['一',9.6,59],['一',10.4,46],['一',18.1,94],
+    ['二',1.7,0],['二',6.5,15],['二',10.2,47],['二',17.5,77],
+    ['三',4.5,20],['三',12.1,72],['三',20.6,36],
+    ['四',4.4,0],['四',9.3,126],['四',16,90],['四',23.9,3],
+    ['五',5.7,0],['五',9.8,47],['五',16.2,51],['五',23.1,3],
+    ['六',3.9,0],['六',7.5,0],['六',10.9,30],['六',18.1,18],
+    ['日',1,0],['日',9.3,40],['日',16,93]
+  ]
+};
 /* ───── 狀態與儲存 ───── */
 const KEY='zujian-proto-v2';
 const DAY=864e5;
@@ -270,13 +281,218 @@ function renderOnboarding(){const o=S.ob,step=o.step;
   h+=`<div class="row">${step>0?`<button class="btn sm ghost" type="button" data-act="ob-back">← 上一題</button>`:''}</div></div>`;
   V.innerHTML=h}
 
-function crowdCard(){const L=NTU.latest,ratio=L.c/NTU.best,lv=ratio<.5?['low','人少']:ratio<=1?['mid','適中']:['high','擁擠'];
-  const X=h=>12+(h-6)/(23-6)*276,Y=c=>66-c/NTU.max*58;
-  let pts=NTU.pts.filter(p=>p[1]>=6).map(p=>`<circle cx="${X(p[1]).toFixed(1)}" cy="${Y(p[2]).toFixed(1)}" r="3" fill="var(--rest)" opacity=".75"><title>週${p[0]} ${Math.floor(p[1])}點：${p[2]} 人</title></circle>`).join('');
-  const ticks=[6,9,12,15,18,21].map(h=>`<text x="${X(h)}" y="80" text-anchor="middle">${h}</text>`).join('');
-  return`<h2>台大健身中心</h2><div class="panel crowd"><div><span class="big">${L.c}</span> 人</div><div class="stack" style="gap:3px"><span><span class="lv ${lv[0]}">${lv[1]}</span></span><span class="small muted">最適 ${NTU.best} 人 · 上限 ${NTU.max} 人 · ${L.t} 的資料</span></div>
-   <svg viewBox="0 0 300 84" role="img" aria-label="上週各時段觀察到的人數，共 ${NTU.pts.length} 筆"><line x1="12" x2="288" y1="${Y(NTU.best)}" y2="${Y(NTU.best)}" stroke="var(--warn)" stroke-dasharray="4 3" stroke-width="1.2"/><text x="288" y="${Y(NTU.best)-3}" text-anchor="end">最適 80</text><line x1="12" x2="288" y1="66" y2="66" stroke="var(--line)"/>${pts}${ticks}</svg>
-   <p class="small muted" style="grid-column:1/-1">點是上週各時段實際收集到的人數（橫軸為幾點），目前只有 ${NTU.pts.length} 筆，資料累積後會改成「平常幾點人最少」。</p></div>`}
+function crowdCard()/* ───── 台大健身中心即時人數 ───── */
+
+const CROWD_URL =
+  'https://raw.githubusercontent.com/kobechiu/gym-crowd/main/data/latest.json';
+
+// 記錄目前的資料讀取狀態
+let crowd = { state: 'loading' };
+
+// 從 GitHub 取得最新健身房人數
+async function loadCrowd() {
+  try {
+    const res = await fetch(CROWD_URL, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10000)
+    });
+
+    // 確認資料是否成功取得
+    if (!res.ok) {
+      throw new Error('讀取失敗');
+    }
+
+    // 將 JSON 資料轉換成 JavaScript 物件
+    const data = await res.json();
+
+    // 取得台大綜合體育館健身中心的資料
+    const { count, capacity } =
+      data.venues['台大綜合體育館'].gym;
+
+    const updated = Date.parse(data.updated);
+
+    // 檢查資料是否正常
+    if (
+      !Number.isInteger(count) ||
+      count < 0 ||
+      !Number.isInteger(capacity) ||
+      capacity <= 0 ||
+      count > capacity ||
+      !Number.isFinite(updated)
+    ) {
+      throw new Error('資料格式錯誤');
+    }
+
+    // 成功取得資料
+    crowd = {
+      state: 'ok',
+      count,
+      capacity,
+      updated
+    };
+
+  } catch {
+    // 網路異常或資料讀取失敗
+    crowd = { state: 'error' };
+  }
+
+  // 只更新人數卡片，避免影響其他功能
+  const el = document.getElementById('crowd');
+
+  if (el) {
+    el.outerHTML = crowdCard();
+  }
+}
+
+// 產生健身中心人數卡片
+function crowdCard() {
+
+  // 狀態一：讀取中
+  let info = '<span>讀取最新人數中…</span>';
+
+  // 狀態二：讀取失敗
+  if (crowd.state === 'error') {
+    info = `
+      <div style="grid-column:1/-1">
+        <b>暫時無法取得人數</b>
+        <div class="small muted">
+          其他功能照常使用，稍後會自動重試。
+        </div>
+      </div>
+    `;
+
+  } else if (crowd.state === 'ok') {
+
+    const { count, capacity, updated } = crowd;
+
+    // 計算資料距離現在多久
+    const age = Math.max(0, Date.now() - updated);
+    const minutes = Math.floor(age / 60000);
+
+    // 超過30分鐘視為資料可能過舊
+    const stale = age > 30 * 60000;
+
+    // 判斷健身房擁擠程度
+    const [color, label] =
+      count < NTU.best / 2
+        ? ['low', '人少']
+        : count <= NTU.best
+        ? ['mid', '適中']
+        : ['high', '擁擠'];
+
+    // 資料過舊時降低透明度
+    const opacity = stale ? 0.45 : 1;
+
+    // 狀態三、四：正常顯示或資料過舊
+    info = `
+      <div style="opacity:${opacity}">
+        <span class="big">${count}</span> 人
+      </div>
+
+      <div class="stack" style="gap:3px">
+        <span>
+          <span class="lv ${color}"
+                style="opacity:${opacity}">
+            ${label}
+          </span>
+        </span>
+
+        <span class="small muted">
+          最適 ${NTU.best} 人 · 上限 ${capacity} 人
+        </span>
+
+        <span class="small muted">
+          ${stale ? '資料可能過舊：' : ''}
+          更新於 ${minutes} 分鐘前
+        </span>
+      </div>
+    `;
+  }
+
+  // 保留原本的歷史人數散點圖，之後由 #5 替換
+  const X = h => 12 + (h - 6) / 17 * 276;
+  const Y = c => 66 - c / NTU.max * 58;
+
+  const pts = NTU.pts
+    .filter(p => p[1] >= 6)
+    .map(([day, h, c]) => `
+      <circle cx="${X(h)}"
+              cy="${Y(c)}"
+              r="3"
+              fill="var(--rest)"
+              opacity=".75">
+        <title>
+          週${esc(day)} ${Math.floor(h)}點：${c} 人
+        </title>
+      </circle>
+    `).join('');
+
+  const ticks = [6, 9, 12, 15, 18, 21]
+    .map(h => `
+      <text x="${X(h)}"
+            y="80"
+            text-anchor="middle">
+        ${h}
+      </text>
+    `).join('');
+
+  // 組合完整的人數卡片
+  return `
+    <section id="crowd">
+      <h2>台大健身中心</h2>
+
+      <div class="panel crowd">
+
+        ${info}
+
+        <div class="small muted"
+             style="grid-column:1/-1">
+          資料來源：臺大體育室場地租借系統
+        </div>
+
+        <svg viewBox="0 0 300 84"
+             role="img"
+             aria-label="11/10 至 11/16 歷史人數">
+
+          <line x1="12"
+                x2="288"
+                y1="${Y(NTU.best)}"
+                y2="${Y(NTU.best)}"
+                stroke="var(--warn)"
+                stroke-dasharray="4 3"/>
+
+          <text x="288"
+                y="${Y(NTU.best)-3}"
+                text-anchor="end">
+            最適 80
+          </text>
+
+          <line x1="12"
+                x2="288"
+                y1="66"
+                y2="66"
+                stroke="var(--line)"/>
+
+          ${pts}
+          ${ticks}
+
+        </svg>
+
+        <div class="small muted"
+             style="grid-column:1/-1">
+          散點圖為 11/10–11/16 的歷史資料
+        </div>
+
+      </div>
+    </section>
+  `;
+}
+
+// 開啟網頁時立即讀取一次
+loadCrowd();
+
+// 每5分鐘自動重新取得最新人數
+setInterval(loadCrowd, 5 * 60 * 1000);
 /* 肌肉圖：只畫左半邊，右半邊用鏡像（scale(-1,1)），座標以身體中線為 x=0 */
 const BODY_L=`<path d="M0 44 L-10 44 C-20 46 -29 50 -33 56 C-36 62 -32 70 -30 78 L-28 100 C-27 114 -25 124 -26 134 C-27 142 -28 148 -27 156 L0 162 Z"/>
 <path d="M-35 57 C-44 59 -48 70 -47 82 L-48 104 C-49 111 -46 115 -42 115 C-38 115 -36 110 -36 104 L-33 82 C-33 72 -33 63 -35 57 Z"/>
