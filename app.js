@@ -531,22 +531,13 @@ function heatmapCard() {
   const currentMinutes =
     now.getUTCHours() * 60 + now.getUTCMinutes();
 
-  // 熱度圖的五種顏色
-  const colors = [
-    '#dbe6f7',
-    '#b0c8ee',
-    '#7ea5e2',
-    '#4b7fd0',
-    '#2860bd'
-  ];
-
-  // 根據平均人數決定顏色
-  function getColor(avg) {
-    if (avg < 20) return colors[0];
-    if (avg < 40) return colors[1];
-    if (avg < 60) return colors[2];
-    if (avg < 80) return colors[3];
-    return colors[4];
+  // 根據平均人數決定顏色等級 0–4（顏色寫在 style.css 的 .lv0–.lv4，深色模式也看得清楚）
+  function getLevel(avg) {
+    if (avg < 20) return 0;
+    if (avg < 40) return 1;
+    if (avg < 60) return 2;
+    if (avg < 80) return 3;
+    return 4;
   }
 
   // 將時間轉成分鐘
@@ -605,67 +596,58 @@ function heatmapCard() {
 
   }
 
-  // 製作每週人數熱度圖
-  let heatmap = '';
+  // 產生熱度圖：step 是每格幾分鐘（30 給電腦、60 給手機）
+  function buildHeat(step) {
+    let html = '';
 
-  days.forEach((label, index) => {
+    days.forEach((label, index) => {
 
-    const dayData = weekly.gym.find(
-      day => day.weekday === index
-    );
-
-    // 今天所在的列加上粗框
-    heatmap += `
-      <div class="hr${index === today ? ' today' : ''}">
-        <span class="d">${label}</span>
-    `;
-
-    // 每30分鐘一格，從06:00到22:00
-    for (let i = 0; i < 32; i++) {
-
-      const hour = 6 + Math.floor(i / 2);
-
-      const minute = i % 2 === 0 ? '00' : '30';
-
-      const time =
-        String(hour).padStart(2, '0') + ':' + minute;
-
-      // 尋找對應時段的平均人數
-      const slot = dayData?.slots.find(
-        item => item.time === time
+      const dayData = weekly.gym.find(
+        day => day.weekday === index
       );
 
-      // 閉館或沒有資料
-      if (!slot || !Number.isFinite(slot.avg)) {
+      // 今天所在的列加上粗框
+      html += `<div class="hr${index === today ? ' today' : ''}"><span class="d">${label}</span>`;
 
-        heatmap += `
-          <i class="c closed"
-             title="星期${label} ${time} 閉館或無資料">
-          </i>
-        `;
+      // 從06:00到22:00
+      for (let m = 6 * 60; m < 22 * 60; m += step) {
 
-      } else {
+        const time = hhmm(m);
+        const range = time + '–' + hhmm(m + step);
+
+        // 這一格涵蓋的半小時資料（1 小時一格時取兩筆的平均）
+        const vals = [];
+        for (let k = m; k < m + step; k += 30) {
+          const slot = dayData?.slots.find(item => item.time === hhmm(k));
+          if (slot && Number.isFinite(slot.avg)) vals.push(slot.avg);
+        }
+
+        // 閉館或沒有資料
+        if (!vals.length) {
+          const t = `星期${label} ${range} 閉館或無資料`;
+          html += `<i class="c closed" data-act="heat" data-t="${t}" title="${t}"></i>`;
+          continue;
+        }
 
         // 有資料時根據人數呈現不同顏色
-        const color = getColor(slot.avg);
-
-        heatmap += `
-          <i class="c"
-             style="background:${color}"
-             title="星期${label} ${time} 平均 ${slot.avg} 人">
-          </i>
-        `;
-
+        const avg = Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
+        const t = `星期${label} ${range} 平均 ${avg} 人`;
+        html += `<i class="c lv${getLevel(avg)}" data-act="heat" data-t="${t}" title="${t}"></i>`;
       }
-    }
 
-    heatmap += '</div>';
-  });
+      html += '</div>';
+    });
+
+    return html;
+  }
+
+  // 分鐘轉成 HH:MM
+  function hhmm(m) {
+    return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+  }
 
   // 製作顏色圖例
-  const legend = colors.map(color => `
-    <i style="background:${color}"></i>
-  `).join('');
+  const legend = [0, 1, 2, 3, 4].map(n => `<i class="lv${n}"></i>`).join('');
 
   // 回傳完整畫面
   return `
@@ -677,11 +659,15 @@ function heatmapCard() {
 
       <h3>每週各時段平均人數</h3>
 
-      <div class="heat">
-        ${heatmap}
+      <div class="heat h30">
+        ${buildHeat(30)}
       </div>
 
-      <div class="heat-axis">
+      <div class="heat h60">
+        ${buildHeat(60)}
+      </div>
+
+      <div class="heat-axis h30">
         <i></i>
         <span>6</span>
         <span>9</span>
@@ -690,6 +676,18 @@ function heatmapCard() {
         <span>18</span>
         <span style="grid-column:span 2">21</span>
       </div>
+
+      <div class="heat-axis h60">
+        <i></i>
+        <span>6</span>
+        <span>9</span>
+        <span>12</span>
+        <span>15</span>
+        <span>18</span>
+        <span style="grid-column:span 1">21</span>
+      </div>
+
+      <p class="heat-info" id="heatInfo">點格子看平均人數</p>
 
       <div class="heat-legend">
 
@@ -712,11 +710,7 @@ function heatmapCard() {
 
       <p class="small muted">
         依據過去 ${weekly.days} 天的歷史資料統計，
-        每格代表 30 分鐘。
-      </p>
-
-      <p class="small muted">
-        資料來源：臺大體育室場地租借系統
+        每格代表 30 分鐘（手機上每格 1 小時）。
       </p>
 
     </div>
@@ -858,6 +852,8 @@ function finishWorkout(){const a=S.active,entries=a.entries.map(en=>({id:en.id,s
   S.active=null;S.draft=null;stopRest();try{wake&&wake.release()}catch(e){}save();render();scrollTo(0,0)}
 function applyLvl(en,v){const e=BYID[en.id];en.lvl=v;en.sg=suggest(e,en.rx,v);for(const s of en.sets)if(!s.done)s.w=en.sg.w}
 document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');if(!b)return;const d=b.dataset,act=d.act;
+  // 點熱度圖的格子：只更新下方說明，不重畫整個畫面
+  if(act==='heat'){const info=document.getElementById('heatInfo');if(info)info.textContent=d.t;document.querySelectorAll('.heat .c.sel').forEach(c=>c.classList.remove('sel'));b.classList.add('sel');return}
   if(act==='ob-start'){S.ob={step:0,ans:{...(S.profile||{})}}}
   else if(act==='ob-skip'){S.obSkipped=true;S.time=45}
   else if(act==='ob-pick'){const q=OB[S.ob.step];S.ob.ans[q.k]=isNaN(+d.v)?d.v:+d.v;S.ob.step++}
