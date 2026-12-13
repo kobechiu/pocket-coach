@@ -198,3 +198,263 @@ p{margin:0}
 #toast{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:40;background:var(--ink);color:var(--surface);padding:9px 14px;border-radius:10px;font-size:14px;font-weight:500;max-width:calc(100% - 32px);box-shadow:0 8px 22px rgba(0,0,0,.25)}
 .foot{margin-top:26px;font-size:12px;color:var(--muted);line-height:1.6}
 @media (prefers-reduced-motion: reduce){*{transition:none!important}}
+
+/* ───── 健身中心時段熱度圖 #5 ───── */
+
+/* 熱度圖整體卡片 */
+.heatmap-panel {
+  margin-top: 12px;
+  min-width: 0;
+}
+
+.heatmap-panel h3 {
+  font-size: 16px;
+  font-weight: 700;
+  margin-bottom: 12px;
+}
+
+.heatmap-panel h3:not(:first-child) {
+  margin-top: 22px;
+}
+
+/* 推薦時段 */
+.best {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  background: var(--sunk);
+  border-radius: 12px;
+  padding: 10px;
+}
+
+/* 每個推薦時段的小卡片 */
+.best > span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 10px 2px;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--rest);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 推薦時段的平均人數 */
+.best small {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+  text-align: center;
+}
+
+/* 熱度圖整體 */
+.heat {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 每一列代表星期幾 */
+.heat .hr {
+  display: grid;
+  grid-template-columns: 22px repeat(32, minmax(0, 1fr));
+  gap: 1.5px;
+  align-items: center;
+  border-radius: 4px;
+  padding: 2px 0;
+}
+
+/* 今天所在的列加上粗框 */
+.heat .hr.today {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+/* 左側星期文字 */
+.heat .d {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  text-align: center;
+}
+
+/* 今天的星期文字 */
+.heat .hr.today .d {
+  color: var(--ink);
+}
+
+/* 人數等級的顏色：用 --rest 混入底色，深色模式會自動跟著變 */
+.heat .c.lv0, .heat-legend .lv0 { background: color-mix(in srgb, var(--rest) 15%, var(--sunk)) }
+.heat .c.lv1, .heat-legend .lv1 { background: color-mix(in srgb, var(--rest) 35%, var(--sunk)) }
+.heat .c.lv2, .heat-legend .lv2 { background: color-mix(in srgb, var(--rest) 55%, var(--sunk)) }
+.heat .c.lv3, .heat-legend .lv3 { background: color-mix(in srgb, var(--rest) 78%, var(--sunk)) }
+.heat .c.lv4, .heat-legend .lv4 { background: var(--rest) }
+
+/* 每一個30分鐘的小格子 */
+.heat .c {
+  display: block;
+  height: 20px;
+  border-radius: 2.5px;
+  background: var(--sunk);
+}
+
+/* 點選的格子 */
+.heat .c.sel {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+/* 點格子後顯示的人數 */
+.heat-info {
+  margin: 8px 0 0;
+  min-height: 1.6em;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+/* 1 小時一格的版本（手機用），電腦上隱藏 */
+.heat.h60,
+.heat-axis.h60 {
+  display: none;
+}
+
+.heat.h60 .hr,
+.heat-axis.h60 {
+  grid-template-columns: 18px repeat(16, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.heat-axis.h60 span {
+  grid-column: span 3;
+}
+
+/* 滑鼠移到格子時顯示外框 */
+.heat .c:hover {
+  outline: 2px solid var(--ink);
+  cursor: pointer;
+}
+
+/* 閉館或沒有資料的格子 */
+.heat .c.closed {
+  background: repeating-linear-gradient(
+    45deg,
+    var(--line) 0 2px,
+    transparent 2px 5px
+  );
+}
+
+/* 下方時間軸 */
+.heat-axis {
+  display: grid;
+  grid-template-columns: 22px repeat(32, minmax(0, 1fr));
+  gap: 1.5px;
+  margin-top: 5px;
+}
+
+.heat-axis span {
+  font-size: 10.5px;
+  color: var(--muted);
+  grid-column: span 6;
+  text-align: left;
+}
+
+/* 熱度圖圖例 */
+.heat-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 12px;
+}
+
+/* 顏色漸層圖例 */
+.heat-legend .ramp {
+  display: flex;
+  gap: 2px;
+}
+
+.heat-legend .ramp i {
+  display: block;
+  width: 14px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+/* 閉館圖例 */
+.heat-legend .closed-key {
+  display: inline-block;
+  width: 14px;
+  height: 10px;
+  border-radius: 2px;
+  border: 1px solid var(--line);
+  background: repeating-linear-gradient(
+    45deg,
+    var(--line) 0 2px,
+    transparent 2px 5px
+  );
+}
+
+/* 資料來源與補充說明 */
+.heatmap-panel p.small {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+/* 手機版排版 */
+@media (max-width: 400px) {
+
+  .heatmap-panel {
+    padding: 12px;
+  }
+
+  .heatmap-panel h3 {
+    font-size: 15px;
+  }
+
+  /* 手機改用 1 小時一格，格子比較寬、比較好點 */
+  .heat.h30,
+  .heat-axis.h30 {
+    display: none;
+  }
+
+  .heat.h60 {
+    display: grid;
+  }
+
+  .heat-axis.h60 {
+    display: grid;
+  }
+
+  .heat .c {
+    height: 22px;
+  }
+
+  .best {
+    gap: 5px;
+    padding: 7px;
+  }
+
+  .best > span {
+    font-size: 16px;
+  }
+
+  .best small {
+    font-size: 10.5px;
+  }
+
+  .heat-legend {
+    font-size: 11px;
+    gap: 5px;
+  }
+}
