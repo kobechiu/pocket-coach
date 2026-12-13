@@ -200,7 +200,7 @@ const NTU = {
   pts: [
     ['一',9.6,59],['一',10.4,46],['一',18.1,94],
     ['二',1.7,0],['二',6.5,15],['二',10.2,47],['二',17.5,77],
-    ['三',4.5,20],['三',12.1,72],['三',20.6,36],
+    ['三',7.5,20],['三',12.1,72],['三',20.6,36],
     ['四',4.4,0],['四',9.3,126],['四',16,90],['四',23.9,3],
     ['五',5.7,0],['五',9.8,47],['五',16.2,51],['五',23.1,3],
     ['六',3.9,0],['六',7.5,0],['六',10.9,30],['六',18.1,18],
@@ -281,7 +281,7 @@ function renderOnboarding(){const o=S.ob,step=o.step;
   h+=`<div class="row">${step>0?`<button class="btn sm ghost" type="button" data-act="ob-back">← 上一題</button>`:''}</div></div>`;
   V.innerHTML=h}
 
-function crowdCard()/* ───── 台大健身中心即時人數 ───── */
+/* ───── 台大健身中心即時人數 ───── */
 
 const CROWD_URL =
   'https://raw.githubusercontent.com/kobechiu/gym-crowd/main/data/latest.json';
