@@ -167,7 +167,7 @@ function chains(sp){const L=sp.l.map(a=>{const p=[];for(let i=0;i<a.length;i+=2)
   const hip=L[0][1],out=[{pts:L[0],kind:'body'}],legEnds=[];
   for(const c of L.slice(1)){const near=(q,r)=>Math.hypot(q[0]-r[0],q[1]-r[1])<3.5;
     if(near(c[0],hip)){out.push({pts:c,kind:'leg'});legEnds.push(c[c.length-1])}
-    else if(legEnds.some(q=>near(c[0],q)))out.push({pts:c,kind:'foot'});
+    else if(legEnds.some(q=>near(c[0],q)))out.push({pts:c,kind:'foot'})
     else out.push({pts:c,kind:'arm'})}
   return out}
 function boneW(kind,i,n){if(kind==='body')return i===0?11:7.5;if(kind==='leg')return n===2?7:(i===0?8.2:6.4);if(kind==='arm')return n===2?4.8:(i===0?5.8:4.8);return 4.4}
@@ -286,6 +286,29 @@ function todayPlanMs(){const p=P(),rec=recovery(),n=COUNT[S.time]||5,last=[...S.
     return{ms:ok(nx.slice(1)),why:`每週 3 次適合推／拉／腿輪流；${last?`上次以「${PPL[li][0]}」為主，`:''}今天練「${nx[0]}」。`}}
   const base=['quads','chest','back','posterior','shoulders','core'];
   return{ms:ok(base).slice(0,n),why:`${p.exp==='none'?'剛開始練':'每週 1–2 次'}最適合全身訓練，每個大肌群各一個動作。${skipNote(base)}`}}
+
+let pendingImport=null,importErr='',importMsg=''
+function exportBackup(){const d=new Date(),stamp=`${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`
+  const data={app:'pocket-coach',version:1,exported:d.toISOString(),profile:S.profile||null,gym:S.gym||{},history:Array.isArray(S.history)?S.history.filter(x=>!x.sample):[]}
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a')
+  a.href=url;a.download=`pocket-coach-備份-${stamp}.json`;document.body.appendChild(a);a.click();a.remove()
+  setTimeout(()=>URL.revokeObjectURL(url),1000);importErr='';importMsg=`已匯出 ${data.history.length} 筆訓練紀錄。`;renderMe()}
+function checkBackup(raw){let data;try{data=JSON.parse(raw)}catch(_){return{ok:false,err:'這不是有效的 JSON 檔案'}}
+  if(!data||typeof data!=='object'||Array.isArray(data)||data.app!=='pocket-coach')return{ok:false,err:'這不是口袋教練的備份檔'}
+  if(!Array.isArray(data.history))return{ok:false,err:'備份檔缺少訓練紀錄陣列（history）'}
+  const bad=data.history.find(x=>!x||typeof x!=='object'||x.t==null||!Array.isArray(x.entries))
+  if(bad)return{ok:false,err:'備份檔中有紀錄缺少時間（t）或動作明細（entries）'};return{ok:true,data}}
+function applyImport(mode){if(!pendingImport||!Array.isArray(pendingImport.history))return
+  const incoming=pendingImport.history.filter(x=>x&&!x.sample),base=Array.isArray(S.history)?S.history.filter(x=>!x.sample):[]
+  if(mode==='replace'){S.history=incoming.slice().sort((a,b)=>b.t-a.t)}
+  else{const seen=new Set(base.map(x=>x.id).filter(id=>id!=null)),out=base.slice()
+    for(const item of incoming){if(item.id!=null&&seen.has(item.id))continue;out.push(item);if(item.id!=null)seen.add(item.id)}
+    S.history=out.sort((a,b)=>b.t-a.t)}
+  if(pendingImport.profile&&typeof pendingImport.profile==='object')S.profile=pendingImport.profile
+  if(pendingImport.gym&&typeof pendingImport.gym==='object')S.gym=Object.assign({},S.gym||{},pendingImport.gym)
+  const cnt=incoming.length;pendingImport=null;importErr='';importMsg=`已匯入 ${cnt} 筆訓練紀錄。`
+  if(S.loc)applyLoc();S.summary=null;S.active=null;S.draft=null;S.tab='today'
+  save();render();toast(importMsg);scrollTo(0,0)}
 
 /* ───── 畫面 ───── */
 const V=document.getElementById('view');
@@ -830,7 +853,7 @@ function renderLog(){const list=[...S.history].sort((a,b)=>b.t-a.t);const wd='�
   let h=sampleNote()+`<h2>訓練紀錄 · ${list.length} 次</h2>`;
   if(!list.length)h+=`<div class="panel"><p>還沒有紀錄。到「今天」產生課表，練完按「結束訓練」就會存在這裡。</p></div>`;
   h+=`<div class="stack">`+list.map(x=>{const d=new Date(x.t);return`<article class="panel log-item"><div class="ex-head"><div><h3>${d.getMonth()+1}/${d.getDate()}（${wd[d.getDay()]}）</h3><div class="rx">${x.ms.map(m=>MUS[m]).join('、')} · ${GOALS[x.goal]||''}</div></div>${x.sample?'<span class="badge">範例</span>':''}</div>
-    ${x.entries.map(en=>{const e=BYID[en.id];if(!e)return'';return`<div class="log-ex"><span>${esc(e.n)}</span><span>${en.sets.map(s=>(e.unit==='bw'||e.unit==='sec'?s.r+(e.unit==='sec'?'s':''):showW(e,s.w)+(e.lb?'磅':'')+'×'+s.r)+(fm[s.f]?'<small>·'+fm[s.f]+'</small>':'')).join('　')}</span></div>`}).join('')}</article>`}).join('')+`</div>`;
+    ${x.entries.map(en=>{const e=BYID[en.id];if(!e)return'';return`<div class="log-ex"><span>${esc(e.n)}</span><span>${en.sets.map(s=>(e.unit==='bw'||e.unit==='sec'?s.r+(e.unit==='sec'?'s':''):showW(e,s.w)+(e.lb?'磅':'')+'×'+s.r)+(fm[s.f]?'<small>·'+fm[s.f]+'</small>':'')).join(' ')}</span></div>`}).join('')}</article>`}).join('')+`</div>`;
   if(list.length)h+=`<p class="small muted" style="margin-top:8px">「·輕」「·重」是你當組回報的感覺，會影響下次的重量建議。</p>`;
   V.innerHTML=h}
 
@@ -841,7 +864,7 @@ function renderMe(){const p=P(),on=Object.keys(EQ).filter(k=>S.gym[k]).length;
   <h2>在哪裡練</h2><div class="panel stack"><div class="seg" role="group" aria-label="在哪裡練">${[['ntu','台大健身中心'],['other','其他健身房']].map(([v,t])=>`<button type="button" data-act="loc" data-v="${v}" aria-pressed="${loc()===v}">${t}</button>`).join('')}</div><p class="small muted">${loc()==='ntu'?'首頁會顯示台大即時人數與熱度圖，機器重量用磅。':'首頁不顯示台大人數，重量都用公斤。'}</p></div>
   <h2>健身房器材 · 可用 ${on}／${Object.keys(EQ).length} 項</h2><div class="notice">${loc()==='ntu'?'依台大健身中心實地調查（12/6），以下器材現場都有；插銷式機器的重量用磅。':'請關掉你的健身房沒有的器材。'}關掉的器材不會出現在課表和換動作裡。</div>
   <div class="panel" style="margin-top:10px">${Object.entries(EQ).map(([k,n])=>`<div class="toggle"><span>${n} <span class="small muted">· ${EX.filter(e=>e.eq.includes(k)).length} 個動作</span></span><button type="button" class="sw" data-act="eq" data-q="${k}" aria-pressed="${!!S.gym[k]}" aria-label="${n}"></button></div>`).join('')}</div>
-  <h2>資料</h2><div class="panel stack">${S.confirmClear?`<div class="confirm"><span>刪除這台裝置上的所有紀錄和設定？無法復原。</span><button class="btn sm" type="button" data-act="reset" data-force="1">全部刪除</button><button class="btn sm ghost" type="button" data-act="cancel-clear">取消</button></div>`:`<button class="btn" type="button" data-act="reset">刪除全部紀錄並重新開始</button>`}</div>`;
+  <h2>資料</h2><div class="panel stack">${S.confirmClear?`<div class="confirm"><span>刪除這台裝置上的所有紀錄和設定？無法復原。</span><button class="btn sm" type="button" data-act="reset" data-force="1">全部刪除</button><button class="btn sm ghost" type="button" data-act="cancel-clear">取消</button></div>`:`<button class="btn" type="button" data-act="reset">刪除全部紀錄並重新開始</button>`}</div>`+`<h2>備份與搬家</h2><div class="panel stack"><p class="small muted" style="margin:0">匯出或匯入個人設定、器材設定與訓練紀錄（不含範例紀錄）。</p><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-act="backup-export">匯出備份</button><button class="btn" type="button" data-act="backup-pick">匯入備份</button></div><input id="backup-file-input" type="file" accept="application/json" style="display:none">${importErr?`<div class="notice">${esc(importErr)}</div>`:''}${importMsg&&!pendingImport?`<div class="notice">${esc(importMsg)}</div>`:''}${pendingImport?`<div class="confirm stack" style="margin-top:8px"><span>將匯入 ${pendingImport.history.length} 筆訓練紀錄</span><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn primary" type="button" data-act="backup-merge">合併（依 id 去重）</button><button class="btn" type="button" data-act="backup-replace">取代（先清空再匯入）</button><button class="btn" type="button" data-act="backup-cancel">取消</button></div></div>`:''}</div>`;
   V.innerHTML=h}
 
 function render(){const ob=!S.profile&&!S.obSkipped;document.getElementById('tabs').hidden=ob;
@@ -926,8 +949,18 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
   else if(act==='reset'){if(!d.force){S.confirmClear=true;render();return}stopRest();S=defaults();S.history=[];save();toast('已全部刪除');render();scrollTo(0,0);return}
   else if(act==='cancel-clear'){S.confirmClear=false}
   else if(act==='eq'){S.gym[d.q]=!S.gym[d.q];S.draft=null}
+  else if(act==='backup-export'){exportBackup();return}
+  else if(act==='backup-pick'){const f=document.getElementById('backup-file-input');if(f){f.value='';f.click()}return}
+  else if(act==='backup-merge'){applyImport('merge');return}
+  else if(act==='backup-replace'){applyImport('replace');return}
+  else if(act==='backup-cancel'){pendingImport=null;importErr='';renderMe();return}
   save();render()});
-document.addEventListener('change',ev=>{const t=ev.target;if(!t.dataset||!t.dataset.f||!S.active)return;const s=S.active.entries[+t.dataset.i].sets[+t.dataset.j];const v=t.value===''?null:+t.value;if(t.dataset.f==='w'){const e=BYID[S.active.entries[+t.dataset.i].id];s.w=v!=null&&e.lb?+(v/Logic.LB).toFixed(3):v}else s.r=v==null?0:Math.round(v);save()});
+document.addEventListener('change',ev=>{const t=ev.target;if(t&&t.id==='backup-file-input'){const file=t.files&&t.files[0];if(!file)return;const rd=new FileReader()
+  rd.onload=()=>{const res=checkBackup(String(rd.result||''));if(!res.ok){pendingImport=null;importMsg='';importErr=res.err;renderMe();return}
+    importErr='';importMsg='';pendingImport=res.data;renderMe()}
+  rd.onerror=()=>{pendingImport=null;importMsg='';importErr='讀取檔案失敗，請重新選擇備份檔';renderMe()}
+  rd.readAsText(file,'utf-8');return}
+  if(!t.dataset||!t.dataset.f||!S.active)return;const s=S.active.entries[+t.dataset.i].sets[+t.dataset.j];const v=t.value===''?null:+t.value;if(t.dataset.f==='w'){const e=BYID[S.active.entries[+t.dataset.i].id];s.w=v!=null&&e.lb?+(v/Logic.LB).toFixed(3):v}else s.r=v==null?0:Math.round(v);save()});
 document.getElementById('sheet').addEventListener('click',ev=>{if(ev.target.id==='sheet')closeSheet()});
 document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&sheetCtx)closeSheet()});
 setInterval(()=>{const m=document.getElementById('mins');if(m&&S.active)m.textContent=Math.max(0,Math.round((Date.now()-S.active.start)/6e4))},20000);
