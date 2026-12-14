@@ -223,6 +223,163 @@ const NTU = {
     ['日',1,0],['日',9.3,40],['日',16,93]
   ]
 };
+
+/* ───── 開放時間與「現在去，還是晚點去？」 ───── */
+
+// 官方開放時間（從 0 點起算的分鐘），0＝星期一：平日 6–22、週六 9–22、週日 9–18
+const OPEN_HOURS = [
+  [360, 1320], [360, 1320], [360, 1320], [360, 1320], [360, 1320],
+  [540, 1320], [540, 1080]
+];
+
+// 台灣現在是星期幾（0＝星期一）、幾點幾分（分鐘）
+function twNow() {
+  const now = new Date(Date.now() + 8 * 60 * 60 * 1000);
+  return {
+    day: (now.getUTCDay() + 6) % 7,
+    min: now.getUTCHours() * 60 + now.getUTCMinutes()
+  };
+}
+
+// 分鐘轉成 HH:MM
+function clock(m) {
+  return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+}
+
+function isOpen(t) {
+  const [open, close] = OPEN_HOURS[t.day];
+  return t.min >= open && t.min < close;
+}
+
+// 下次開門：今天還沒開就是今天，不然是明天
+function nextOpen(t) {
+  if (t.min < OPEN_HOURS[t.day][0]) {
+    return { day: t.day, word: '今天', min: OPEN_HOURS[t.day][0] };
+  }
+  const day = (t.day + 1) % 7;
+  return { day, word: '明天', min: OPEN_HOURS[day][0] };
+}
+
+// 某天某個半小時的歷史平均人數，沒有資料回傳 null
+function slotAvg(day, m) {
+  const dayData = weekly.gym.find(d => d.weekday === day);
+  const slot = dayData?.slots.find(s => s.time === clock(m));
+  return slot && Number.isFinite(slot.avg) && slot.avg >= 0 ? slot.avg : null;
+}
+
+// 長條圖＋一句建議
+function goPanel(title, bars, tone, tip, note) {
+  const max = Math.max(1, ...bars.map(b => b.n));
+  return `
+    <h3>${title}</h3>
+    <div class="go-bars">
+      ${bars.map(b => `
+        <div class="${b.cls || ''}" title="${b.t} 約 ${b.n} 人">
+          <b><i style="height:${Math.max(4, Math.round(b.n / max * 100))}%"></i></b>
+          <span>${b.label}</span>
+        </div>
+      `).join('')}
+    </div>
+    <div class="go-tip ${tone}">${tip}</div>
+    <p class="small muted">${note}</p>
+  `;
+}
+
+// 開放中：比較現在和接下來 3 小時；閉館或快關門：推薦下次開館那天比較空的時段
+function goCard() {
+  const t = twNow();
+  const close = OPEN_HOURS[t.day][1];
+  const slot0 = t.min - t.min % 30;
+
+  if (isOpen(t) && close - t.min > 30) {
+    const base = slotAvg(t.day, slot0);
+    const fresh = crowd.state === 'ok' && Date.now() - crowd.updated <= 30 * 60000;
+    const now = fresh ? crowd.count : base;
+
+    if (now !== null) {
+      // 今天比平常多或少：用現在人數校正後面的預估（平常太少人時不校正）
+      const ratio = fresh && base >= 10
+        ? Math.min(1.5, Math.max(0.5, crowd.count / base))
+        : 1;
+
+      const next = [];
+      for (let m = slot0 + 30; m <= slot0 + 180 && m < close; m += 30) {
+        const avg = slotAvg(t.day, m);
+        if (avg !== null) next.push({ m, n: Math.round(avg * ratio) });
+      }
+
+      if (next.length) {
+        const best = next.reduce((a, b) => (b.n < a.n ? b : a));
+        const n0 = Math.round(now);
+
+        // 晚點去要少四分之一以上、而且至少少 10 人，才建議等
+        const later = best.n <= n0 * 0.75 && n0 - best.n >= 10;
+
+        const bars = [
+          { label: '現在', t: '現在', n: n0, cls: later ? 'now' : 'now go' },
+          ...next.map(x => ({
+            label: clock(x.m), t: clock(x.m), n: x.n,
+            cls: later && x === best ? 'pick' : ''
+          }))
+        ];
+
+        const tip = later
+          ? `<b>${clock(best.m)} 去，大約少 ${n0 - best.n} 人</b>
+             <span>預估約 ${best.n} 人，比現在空很多</span>`
+          : `<b>現在去就好</b>
+             <span>${next.every(x => x.n >= n0) ? '接下來只會越來越多人' : '接下來 3 小時人數差不多'}</span>`;
+
+        const note = fresh
+          ? `「現在」是即時人數；之後是同時段的歷史平均${ratio !== 1 ? '，並依今天的人數調整' : ''}。`
+          : '暫時沒有即時人數，以下都是同時段的歷史平均。';
+
+        return goPanel('現在去，還是晚點去？', bars, later ? 'pick' : 'ok', tip, note);
+      }
+    }
+  }
+
+  // 閉館或快關門：看下次開館那天，每小時一條，跳過剛開門的第一小時
+  const o = isOpen(t) ? nextOpen({ day: t.day, min: close }) : nextOpen(t);
+  const end = OPEN_HOURS[o.day][1];
+  const hours = [];
+
+  for (let m = o.min + 60; m < end; m += 60) {
+    const vals = [slotAvg(o.day, m), slotAvg(o.day, m + 30)].filter(v => v !== null);
+    if (vals.length) {
+      hours.push({ m, n: Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) });
+    }
+  }
+
+  const title = `${o.word}什麼時候去比較空？`;
+
+  if (!hours.length) {
+    return `<h3>${title}</h3><p class="small muted">還沒有足夠的歷史資料。</p>`;
+  }
+
+  // 早上、下午、晚上各挑人最少的 1 小時，讓使用者選自己有空的
+  const parts = [['早上', 0, 720], ['下午', 720, 1020], ['晚上', 1020, 1440]];
+  const picks = parts
+    .map(([name, from, to]) => {
+      const inPart = hours.filter(h => h.m >= from && h.m < to);
+      if (!inPart.length) return null;
+      return { name, h: inPart.reduce((a, b) => (b.n < a.n ? b : a)) };
+    })
+    .filter(Boolean);
+
+  const bars = hours.map(h => ({
+    label: h.m % 180 === 0 ? String(h.m / 60) : '',
+    t: clock(h.m),
+    n: h.n,
+    cls: picks.some(p => p.h === h) ? 'pick' : ''
+  }));
+
+  const tip = picks.map(p => `
+    <span class="go-row"><em>${p.name}</em><b>${clock(p.h.m)}–${clock(p.h.m + 60)}</b><small>約 ${p.h.n} 人</small></span>
+  `).join('');
+
+  return goPanel(title, bars, 'pick list', tip,
+    `每條是 1 小時的歷史平均，${clock(o.min)} 開門；不含剛開門的第一小時。`);
+}
 /* ───── 狀態與儲存 ───── */
 const KEY='zujian-proto-v2';
 const DAY=864e5;
@@ -437,7 +594,22 @@ function crowdCard() {
   let info = '<span>讀取最新人數中…</span>';
 
   // 狀態二：讀取失敗
-  if (crowd.state === 'error') {
+  const t = twNow();
+
+  // 閉館時間：不顯示人數，告訴使用者下次幾點開
+  if (!isOpen(t)) {
+    const o = nextOpen(t);
+    info = `
+      <div><span class="big shut">現在不開放</span></div>
+
+      <div><b>${o.word} ${clock(o.min)} 開</b></div>
+
+      <div class="small muted" style="grid-column:1/-1">
+        開放時間：平日 6–22、週六 9–22、週日 9–18
+      </div>
+    `;
+
+  } else if (crowd.state === 'error') {
     info = `
       <div style="grid-column:1/-1">
         <b>暫時無法取得人數</b>
@@ -548,13 +720,8 @@ function heatmapCard() {
   // 星期名稱
   const days = ['一','二','三','四','五','六','日'];
 
-  // 取得台灣目前的星期與時間
-  const now = new Date(Date.now() + 8 * 60 * 60 * 1000);
-
-  const today = (now.getUTCDay() + 6) % 7;
-
-  const currentMinutes =
-    now.getUTCHours() * 60 + now.getUTCMinutes();
+  // 台灣今天星期幾
+  const today = twNow().day;
 
   // 根據平均人數決定顏色等級 0–4（顏色寫在 style.css 的 .lv0–.lv4，深色模式也看得清楚）
   function getLevel(avg) {
@@ -563,62 +730,6 @@ function heatmapCard() {
     if (avg < 60) return 2;
     if (avg < 80) return 3;
     return 4;
-  }
-
-  // 將時間轉成分鐘
-  function toMinutes(time) {
-    const [hour, minute] = time.split(':').map(Number);
-    return hour * 60 + minute;
-  }
-
-  // 找出今天的歷史資料
-  const todayData = weekly.gym.find(
-    day => day.weekday === today
-  );
-
-  // 找出今天剩餘且資料足夠的時段
-  const candidates = (todayData?.slots || [])
-    .filter(slot =>
-      typeof slot.time === 'string' &&
-      /^\d{2}:(00|30)$/.test(slot.time) &&
-      toMinutes(slot.time) >= currentMinutes &&
-      toMinutes(slot.time) < 22 * 60 &&
-      slot.n >= 2 &&
-      Number.isFinite(slot.avg) &&
-      slot.avg >= 0
-    );
-
-  // 選出平均人數最少的三個時段
-  const bestSlots = candidates
-    .sort((a, b) => a.avg - b.avg)
-    .slice(0, 3)
-    .sort((a, b) => toMinutes(a.time) - toMinutes(b.time));
-
-  // 製作推薦時段卡片
-  let recommendation = '';
-
-  if (bestSlots.length > 0) {
-
-    recommendation = `
-      <div class="best">
-        ${bestSlots.map(slot => `
-          <span>
-            ${slot.time}
-            <small>平均約 ${Math.round(slot.avg)} 人</small>
-          </span>
-        `).join('')}
-      </div>
-    `;
-
-  } else {
-
-    recommendation = `
-      <p class="small muted">
-        今天剩餘時段沒有足夠的歷史資料，
-        或已無可推薦的時段。
-      </p>
-    `;
-
   }
 
   // 產生熱度圖：step 是每格幾分鐘（30 給電腦、60 給手機）
@@ -678,9 +789,7 @@ function heatmapCard() {
   return `
     <div class="panel heatmap-panel">
 
-      <h3>今天接下來人比較少的時段</h3>
-
-      ${recommendation}
+      ${goCard()}
 
       <h3>每週各時段平均人數</h3>
 
