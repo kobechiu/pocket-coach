@@ -12,11 +12,24 @@
     return e.eq.includes('barbell') ? 20 : (e.inc || 2.5);
   }
 
-  function startW(e, lvl, bodyWeight) {
+  // 性別係數 [上半身, 下半身]：Miller 等人 1993 發現女性上半身力量約為男性 52%、下半身約 66%。
+  // 動作的中等起始重量 e.st 以男性為準；不想回答或沒填用男女中間值（比較保守）。
+  const UPPER = ['chest', 'back', 'shoulders', 'biceps', 'triceps'];
+  const SEXM = { m: [1, 1], f: [0.55, 0.7], na: [0.78, 0.85] };
+  // 年齡係數：50 歲以後肌力每年約降 1.5–5%（Keller & Engelhardt 2014 整理），取保守的每年 1.5%。
+  const AGEM = { a18: 1, a30: 1, a50: 0.9, a65: 0.75 };
+
+  function whoM(e, who) {
+    const p = who || {};
+    const s = SEXM[p.sex] || SEXM.na;
+    return s[UPPER.includes(e.m) ? 0 : 1] * (AGEM[p.age] || 1);
+  }
+
+  function startW(e, lvl, bodyWeight, who) {
     const bw = +(bodyWeight || 0);
     const sc = bw ? clamp(bw / 65, 0.8, 1.25) : 1;
     const step = e.inc || 2.5;
-    let w = Math.round(e.st * LVM[lvl] * sc / step) * step;
+    let w = Math.round(e.st * LVM[lvl] * sc * whoM(e, who) / step) * step;
     return +Math.max(minW(e), w).toFixed(2);
   }
 
@@ -33,13 +46,15 @@
     return e.comp ? { sets: 3, lo: 8, hi: 12, rest: 90 } : { sets: 3, lo: 10, hi: 15, rest: 60 };
   }
 
-  function suggest(e, r, lvl, last, bodyWeight) {
+  function suggest(e, r, lvl, last, bodyWeight, who) {
     const u = e.unit === 'sec' ? '秒' : '下';
     const bw = e.unit === 'bw' || e.unit === 'sec';
     if (!last) {
       if (bw) return { w: 0, reps: r.lo, cls: '', first: true, txt: `第一次做：先做 ${r.lo} ${u}，動作穩定最重要。` };
-      const w = startW(e, lvl, bodyWeight);
-      return { w, reps: r.lo, cls: '', first: true, txt: `第一次做：依「${LV[lvl]}」程度，建議從 ${wTxt(e, w)} 開始。每組做完告訴我們感覺，會自動調整。` };
+      const w = startW(e, lvl, bodyWeight, who);
+      const p = who || {};
+      const by = [p.sex === 'm' || p.sex === 'f' ? '性別' : '', AGEM[p.age] ? '年齡' : ''].filter(Boolean).join('、');
+      return { w, reps: r.lo, cls: '', first: true, txt: `第一次做：依「${LV[lvl]}」程度${by ? '和你的' + by : ''}估算，建議從 ${wTxt(e, w)} 開始。每組做完告訴我們感覺，會自動調整。` };
     }
     const top = Math.max(...last.sets.map(s => s.r));
     const w0 = Math.max(...last.sets.map(s => s.w || 0));
@@ -68,7 +83,7 @@
     return hoursAgo < 48 ? 'fresh' : hoursAgo < 72 ? 'mid' : 'ready';
   }
 
-  const Logic = { rx, minW, startW, suggest, recoveryStatus, wTxt, LB };
+  const Logic = { rx, minW, startW, whoM, suggest, recoveryStatus, wTxt, LB };
   if (typeof module !== 'undefined') module.exports = Logic; // 給 Node.js 測試用
   else root.Logic = Logic;                                   // 給瀏覽器用
 })(this);

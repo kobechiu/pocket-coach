@@ -96,3 +96,34 @@ test('台大磅數機器：上次用公斤記的重量會對齊到最接近的 1
   assert.strictEqual(Math.round(res.w * Logic.LB * 2) / 2, 50);   // 25 kg ≈ 55 磅 → 50 磅
   assert.ok(res.txt.includes('50 磅'));
 });
+
+const legPress = { id: 'legpress', m: 'quads', unit: 'kg', eq: ['legpress'], inc: 5, st: 60, comp: true };
+const chestPress = { ...press, m: 'chest', st: 40 };
+
+test('性別：女性的起始重量比男性輕，不想回答介於兩者之間', () => {
+  const m = Logic.startW(chestPress, 'mid', 0, { sex: 'm' });
+  const na = Logic.startW(chestPress, 'mid', 0, { sex: 'na' });
+  const f = Logic.startW(chestPress, 'mid', 0, { sex: 'f' });
+  assert.ok(f < na && na < m, `預期 ${f} < ${na} < ${m}`);
+});
+
+test('性別：女性上半身打的折扣比下半身多（約 55% 與 70%）', () => {
+  assert.strictEqual(Logic.whoM(chestPress, { sex: 'f' }), 0.55);
+  assert.strictEqual(Logic.whoM(legPress, { sex: 'f' }), 0.7);
+});
+
+test('年齡：50 歲以上起始重量比較保守，65 歲以上更輕', () => {
+  const young = Logic.startW(legPress, 'mid', 0, { sex: 'm', age: 'a18' });
+  const a50 = Logic.startW(legPress, 'mid', 0, { sex: 'm', age: 'a50' });
+  const a65 = Logic.startW(legPress, 'mid', 0, { sex: 'm', age: 'a65' });
+  assert.ok(a65 < a50 && a50 < young, `預期 ${a65} < ${a50} < ${young}`);
+});
+
+test('沒填性別和年齡（舊資料）時當作「不想回答」，不會出錯', () => {
+  assert.strictEqual(Logic.startW(chestPress, 'mid', 0), Logic.startW(chestPress, 'mid', 0, { sex: 'na' }));
+});
+
+test('打折後也不會低於最小重量（槓鈴不低於 20 kg）', () => {
+  const w = Logic.startW({ ...barbellBench, m: 'chest' }, 'low', 0, { sex: 'f', age: 'a65' });
+  assert.strictEqual(w, 20);
+});

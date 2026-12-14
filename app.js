@@ -78,6 +78,7 @@ const GOALS={muscle:'增肌',str:'力量',fat:'減脂',health:'健康'};
 const COUNT={30:4,45:5,60:6,75:7};
 const LV={low:'低',mid:'中',high:'高'};
 const EXP={none:'完全沒練過',lt6:'不到半年',gt6:'半年以上'};
+const SEXT={m:'男',f:'女',na:'不想回答'},AGET={a18:'18–29 歲',a30:'30–49 歲',a50:'50–64 歲',a65:'65 歲以上'};
 const FEEL={light:'太輕',ok:'剛好',heavy:'太重'},FEELD={light:1,ok:0,heavy:-1};
 
 /* ───── 示意圖：每個動作模式畫「起始 → 結束」兩格線條圖（100×90 一格，地板 y=84） ─────
@@ -398,7 +399,8 @@ if(S.active&&!Array.isArray(S.active.entries))S.active=null;
 if(S.active)S.active.entries=S.active.entries.filter(en=>en&&BYID[en.id]);
 for(const k in EQ)if(!(k in S.gym))S.gym[k]=true;   // 舊使用者也補上新增的器材
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
-const P=()=>S.profile||{exp:'none',freq:3,time:45,goal:'muscle',strength:'mid'};
+const P=()=>S.profile||{exp:'none',freq:3,time:45,goal:'muscle',strength:'mid',sex:'na',age:null};
+const WHO=()=>({sex:P().sex,age:P().age});
 const loc=()=>S.loc||'ntu';   // 在哪裡練：ntu（台大健身中心）／other（其他健身房）
 applyLoc();
 
@@ -412,9 +414,9 @@ function recovery(){const t=lastTrained(),now=Date.now(),out={};for(const m of M
 function lastSets(id){let best=null;for(const h of S.history){const en=h.entries.find(x=>x.id===id&&x.sets.length);if(en&&(!best||h.t>best.t))best={t:h.t,sets:en.sets}}return best}
 function avail(e,occ){return e.eq.every(q=>S.gym[q]&&!(occ||[]).includes(q))}
 const minW = e => Logic.minW(e);
-const startW = (e, lvl) => Logic.startW(e, lvl, +(P().bw || 0));
+const startW = (e, lvl) => Logic.startW(e, lvl, +(P().bw || 0), WHO());
 const rx = e => Logic.rx(e, P());
-function suggest(e,r,lvl){ return Logic.suggest(e, r, lvl, lastSets(e.id), +(P().bw || 0)); }
+function suggest(e,r,lvl){ return Logic.suggest(e, r, lvl, lastSets(e.id), +(P().bw || 0), WHO()); }
 function mkEntry(e,lvl){lvl=lvl||P().strength||'mid';const r=rx(e),sg=suggest(e,r,lvl);return{id:e.id,rx:r,sg,lvl,sets:Array.from({length:r.sets},()=>({w:sg.w,r:sg.reps,done:false}))}}
 function score(e,ctx){let s=0;if(ctx.first&&e.comp)s+=4;if(!ctx.first&&!e.comp)s+=1;if(!ctx.pats.has(e.pat))s+=2;if(lastSets(e.id))s+=1.5;if(P().exp==='none'&&e.eq.some(q=>MACHINE.includes(q)))s+=2.5;return s}
 function makePlan(ms){
@@ -476,9 +478,11 @@ const OB=[
  {k:'time',q:'每次大概有多少時間？',opts:[[30,'30 分鐘'],[45,'45 分鐘'],[60,'60 分鐘'],[75,'75 分鐘以上']]},
  {k:'goal',q:'主要目標是什麼？',opts:[['muscle','增肌','想變壯、線條更明顯'],['str','力量','想推得更重：重量大、次數少'],['fat','減脂','想變精實，搭配飲食效果最好'],['health','健康','維持體能、改善久坐姿勢']]},
  {k:'strength',q:'你覺得自己目前的力量？',sub:'用來估算第一次的起始重量，之後會依你每組的回饋調整。',opts:[['low','低','很少運動，提重物會吃力'],['mid','中','偶爾運動'],['high','高','常運動或常做體力活']]},
+ {k:'sex',q:'你的生理性別？',sub:'男女平均肌力不同，用來估算第一次的起始重量。資料只存在這支手機。',opts:[['m','男'],['f','女'],['na','不想回答','用中間值估算，之後依回饋調整']]},
+ {k:'age',q:'你的年齡？',sub:'50 歲以後肌力會慢慢下降，起始重量會保守一點。',opts:[['a18','18–29 歲'],['a30','30–49 歲'],['a50','50–64 歲'],['a65','65 歲以上','開始前建議先諮詢醫師或專業人員']]},
  {k:'body',q:'身高和體重（選填）',sub:'體重用來微調起始重量。資料只存在這支手機。',input:true}];
 function renderOnboarding(){const o=S.ob,step=o.step;
-  if(step<0){V.innerHTML=`<div class="ob hero-copy"><h1>進健身房，不用再想要練什麼</h1><ul><li>回答 7 個問題，約 1 分鐘</li><li>依你的經驗和時間排好今天的課表，每個動作都有示意圖</li><li>器材有人在用時一鍵換動作，練完自動建議下次重量</li></ul><button class="btn primary" type="button" data-act="ob-start">開始</button><button class="btn link" type="button" data-act="ob-skip">先用預設值逛逛</button></div>`;return}
+  if(step<0){V.innerHTML=`<div class="ob hero-copy"><h1>進健身房，不用再想要練什麼</h1><ul><li>回答 ${OB.length} 個問題，約 1 分鐘</li><li>依你的經驗和時間排好今天的課表，每個動作都有示意圖</li><li>器材有人在用時一鍵換動作，練完自動建議下次重量</li></ul><button class="btn primary" type="button" data-act="ob-start">開始</button><button class="btn link" type="button" data-act="ob-skip">先用預設值逛逛</button></div>`;return}
   const q=OB[step],a=o.ans;
   let h=`<div class="ob"><div class="ob-prog" aria-label="第 ${step+1} 題，共 ${OB.length} 題">${OB.map((_,i)=>`<i class="${i<=step?'on':''}"></i>`).join('')}</div><h1>${q.q}</h1>${q.sub?`<p class="sub">${q.sub}</p>`:''}`;
   if(q.input)h+=`<div class="inputs"><label for="ob-h">身高（公分）<input id="ob-h" inputmode="numeric" type="number" min="100" max="230" value="${a.h||''}" placeholder="170"></label><label for="ob-w">體重（公斤）<input id="ob-w" inputmode="decimal" type="number" min="30" max="200" value="${a.bw||''}" placeholder="65"></label></div><button class="btn primary" type="button" data-act="ob-finish">完成</button><button class="btn link" type="button" data-act="ob-finish" data-skip="1">略過這題</button>`;
@@ -968,7 +972,7 @@ function renderLog(){const list=[...S.history].sort((a,b)=>b.t-a.t);const wd='�
 
 function renderMe(){const p=P(),on=Object.keys(EQ).filter(k=>S.gym[k]).length;
   const goalT=GOALS[p.goal],freqT=p.freq>=4?'4 次以上':p.freq===3?'3 次':'1–2 次';
-  let h=`<h2>我的設定</h2><div class="panel stack"><dl class="kvs" style="margin:0"><div><dt>重訓經驗</dt><dd>${EXP[p.exp]}</dd></div><div><dt>每週</dt><dd>${freqT}</dd></div><div><dt>每次</dt><dd>${p.time} 分鐘</dd></div><div><dt>目標</dt><dd>${goalT}</dd></div><div><dt>力量自評</dt><dd>${LV[p.strength]}</dd></div><div><dt>身高／體重</dt><dd>${p.h?p.h+' 公分':'—'}／${p.bw?p.bw+' 公斤':'—'}</dd></div></dl>
+  let h=`<h2>我的設定</h2><div class="panel stack"><dl class="kvs" style="margin:0"><div><dt>重訓經驗</dt><dd>${EXP[p.exp]}</dd></div><div><dt>每週</dt><dd>${freqT}</dd></div><div><dt>每次</dt><dd>${p.time} 分鐘</dd></div><div><dt>目標</dt><dd>${goalT}</dd></div><div><dt>力量自評</dt><dd>${LV[p.strength]}</dd></div><div><dt>性別／年齡</dt><dd>${SEXT[p.sex]||'—'}／${AGET[p.age]||'—'}</dd></div><div><dt>身高／體重</dt><dd>${p.h?p.h+' 公分':'—'}／${p.bw?p.bw+' 公斤':'—'}</dd></div></dl>
    ${S.profile?'':'<p class="small muted">目前使用預設值。</p>'}<button class="btn" type="button" data-act="ob-redo">重新回答問卷</button></div>
   <h2>在哪裡練</h2><div class="panel stack"><div class="seg" role="group" aria-label="在哪裡練">${[['ntu','台大健身中心'],['other','其他健身房']].map(([v,t])=>`<button type="button" data-act="loc" data-v="${v}" aria-pressed="${loc()===v}">${t}</button>`).join('')}</div><p class="small muted">${loc()==='ntu'?'首頁會顯示台大即時人數與熱度圖，機器重量用磅。':'首頁不顯示台大人數，重量都用公斤。'}</p></div>
   <h2>健身房器材 · 可用 ${on}／${Object.keys(EQ).length} 項</h2><div class="notice">${loc()==='ntu'?'依台大健身中心實地調查（12/6），以下器材現場都有；插銷式機器的重量用磅。':'請關掉你的健身房沒有的器材。'}關掉的器材不會出現在課表和換動作裡。</div>
@@ -1017,7 +1021,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
   else if(act==='ob-pick'){const q=OB[S.ob.step];S.ob.ans[q.k]=isNaN(+d.v)?d.v:+d.v;if(q.k==='loc'){S.loc=d.v;applyLoc()}S.ob.step++}
   else if(act==='ob-back'){S.ob.step=Math.max(-1,S.ob.step-1)}
   else if(act==='ob-finish'){const a=S.ob.ans;if(!d.skip){const hv=+document.getElementById('ob-h').value,wv=+document.getElementById('ob-w').value;a.h=hv>=100&&hv<=230?hv:null;a.bw=wv>=30&&wv<=200?wv:null}
-    S.profile={exp:a.exp||'none',freq:a.freq||3,time:a.time||45,goal:a.goal||'muscle',strength:a.strength||'mid',h:a.h||null,bw:a.bw||null};S.time=S.profile.time;S.ob={step:0,ans:{}};S.tab='today';S.draft=null;S.sel=[];toast('設定完成，可以產生今天的課表了');save();render();scrollTo(0,0);return}
+    S.profile={exp:a.exp||'none',freq:a.freq||3,time:a.time||45,goal:a.goal||'muscle',strength:a.strength||'mid',sex:a.sex||'na',age:a.age||null,h:a.h||null,bw:a.bw||null};S.time=S.profile.time;S.ob={step:0,ans:{}};S.tab='today';S.draft=null;S.sel=[];toast('設定完成，可以產生今天的課表了');save();render();scrollTo(0,0);return}
   else if(act==='ob-redo'){S.ob={step:0,ans:{...P(),loc:loc()}};S.profile=null;S.obSkipped=false;save();render();scrollTo(0,0);return}
   else if(act==='tab'){S.tab=d.tab;save();render();scrollTo(0,0);return}
   else if(act==='apply-rec'){S.sel=[...todayPlanMs().ms];S.draft=null}
