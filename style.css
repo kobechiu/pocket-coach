@@ -217,40 +217,75 @@ p{margin:0}
   margin-top: 22px;
 }
 
-/* 推薦時段 */
-.best {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  background: var(--sunk);
-  border-radius: 12px;
-  padding: 10px;
+/* 現在去，還是晚點去：長條圖 */
+.go-bars {
+  display: flex;
+  gap: 4px;
+  height: 92px;
 }
 
-/* 每個推薦時段的小卡片 */
-.best > span {
+.go-bars > div {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  padding: 10px 2px;
-  font-size: 17px;
-  font-weight: 700;
-  color: var(--rest);
+}
+
+.go-bars b {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+}
+
+.go-bars i {
+  display: block;
+  width: 100%;
+  border-radius: 4px 4px 0 0;
+  background: color-mix(in srgb, var(--rest) 28%, var(--sunk));
+}
+
+.go-bars .now i { background: var(--muted); }
+.go-bars .now.go i { background: var(--ok); }
+.go-bars .pick i { background: var(--rest); }
+
+.go-bars span {
+  height: 18px;
+  padding-top: 3px;
+  font-size: 11px;
+  color: var(--muted);
+  text-align: center;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
-/* 推薦時段的平均人數 */
-.best small {
-  display: block;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--muted);
-  text-align: center;
+.go-bars .now span { color: var(--ink); font-weight: 700; }
+
+/* 一句建議 */
+.go-tip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 15px;
+}
+
+.go-tip span { font-size: 12.5px; color: var(--ink); }
+.go-tip.pick { background: color-mix(in srgb, var(--rest) 13%, var(--surface)); color: var(--rest); }
+.go-tip.ok { background: color-mix(in srgb, var(--ok) 13%, var(--surface)); color: var(--ok); }
+
+/* 閉館時：早上、下午、晚上各一列 */
+.go-tip.list { gap: 6px; }
+.go-tip .go-row { display: flex; align-items: baseline; gap: 10px; font-size: 15px; color: var(--rest); }
+.go-tip .go-row em { font-style: normal; font-size: 12.5px; color: var(--muted); width: 2.5em; }
+.go-tip .go-row b { font-variant-numeric: tabular-nums; }
+.go-tip .go-row small { margin-left: auto; font-size: 12.5px; color: var(--ink); }
+
+/* 閉館時取代人數的大字 */
+.crowd .big.shut {
+  font-family: var(--f-body);
+  font-size: 24px;
 }
 
 /* 熱度圖整體 */
@@ -438,19 +473,6 @@ p{margin:0}
 
   .heat .c {
     height: 22px;
-  }
-
-  .best {
-    gap: 5px;
-    padding: 7px;
-  }
-
-  .best > span {
-    font-size: 16px;
-  }
-
-  .best small {
-    font-size: 10.5px;
   }
 
   .heat-legend {
