@@ -464,16 +464,17 @@ function applyImport(mode){if(!pendingImport||!Array.isArray(pendingImport.histo
   save();render();toast(importMsg);scrollTo(0,0)}
 
 /* ───── 趣味句子：同一天、同樣的選擇會拿到同一句，不會一直跳 ───── */
+// 開頭是 ♥ 的句子，鼠肌肌會換成愛心眼說
 const FUN={
-  quads:['腿日，別想逃。','上半身再壯，也要有腿撐著。','深蹲架在等你。'],
-  posterior:['腿日，別想逃。','臀腿練好，走路都有風。'],
-  calves:['小腿：最常被忘記的肌肉。'],
-  chest:['胸肌不會自己長出來。','臥推椅空著嗎？快去。'],
-  back:['背是練給別人看的。','好姿勢從練背開始。'],
-  shoulders:['寬肩膀，從今天開始。'],
-  biceps:['袖子準備好被撐開了嗎？'],
-  triceps:['手臂的肉，三頭佔了大半。'],
-  core:['腹肌一半在這裡練，一半在廚房。'],
+  quads:['腿日，別想逃。','上半身再壯，也要有腿撐著。','深蹲架在等你。','♥最喜歡粗粗壯壯的腿了～'],
+  posterior:['腿日，別想逃。','臀腿練好，走路都有風。','♥翹屁的你，誰不喜歡？'],
+  calves:['♥我好喜歡小腿爆青筋的人'],
+  chest:['胸肌不會自己長出來。','臥推椅空著嗎？快去。','♥大肌肌，愛了愛了～'],
+  back:['背是練給別人看的。'],
+  shoulders:['寬肩膀，帥死了。','♥倒三角，有誰不愛？'],
+  biceps:['袖子準備好被撐開了嗎？','♥好喜歡裡面有小老鼠的手臂～'],
+  triceps:['♥好喜歡三頭大大的人～'],
+  core:['♥巧克力腹肌，還以為是竹北林漢呢！'],
   any:['你的肌肉在等你。','少滑一下手機，多做一組。','今天不練，明天的你會怪你。','別再站在器材前發呆了。','來都來了，練一下吧。','沙發會想你，但它可以等。'],
   done:['又變強一點了。','今天的你，贏過昨天的你。','記下來了，下次再加一點。','肌肉正在偷偷長大中。','喝水、吃飯、睡飽，剩下交給時間。'],
   rest:['休息結束，上吧！','下一組，你可以的。','時間到，別再滑手機囉。'],
@@ -482,37 +483,45 @@ function fun(list,seed){let h=0;for(const ch of new Date().toDateString()+seed)h
 // 跟著「最後點的部位」說話：S.sel 依點選順序排列，最後一個就是剛剛點的
 function funFor(ms){const m=ms[ms.length-1];return m&&FUN[m]?fun(FUN[m],m):fun(FUN.any,'any')}
 
-/* ───── 吉祥物「鼠肌肌」：mood 是 happy（開心）、go（加油）、tired（累了）、hi（揮手）、sleep（睡覺）；顏色在 style.css 的 --ham 系列 ───── */
+/* ───── 吉祥物「鼠肌肌」：顏色在 style.css 的 --ham 系列，動畫也在 style.css（.ms 開頭）
+   mood：happy 開心、go 加油（舉啞鈴、眨眼）、tired 累了（流汗）、hi 揮手、sleep 睡覺、flex 秀肌肉、love 愛心眼 ───── */
 function mascot(mood,size){const x=60,y=66,E=(a,b)=>`<path class="mi" d="${a}" stroke-width="${b}"/>`;
   const dumb=(x1,x2,yy)=>`<rect class="md" x="${x1}" y="${yy-2}" width="${x2-x1}" height="4" rx="2"/><rect class="md" x="${x1-4}" y="${yy-8}" width="7" height="16" rx="2"/><rect class="md" x="${x2-3}" y="${yy-8}" width="7" height="16" rx="2"/>`;
-  let f=`<ellipse class="mk" cx="${x-20}" cy="${y+7}" rx="8.5" ry="5.5"/><ellipse class="mk" cx="${x+20}" cy="${y+7}" rx="8.5" ry="5.5"/>`;
-  if(mood==='happy'||mood==='hi')f+=E(`M${x-16} ${y-1}q5-7 10 0M${x+6} ${y-1}q5-7 10 0`,3)+`<path class="mm" d="M${x-7} ${y+5}q7 11 14 0z"/>`;
-  else if(mood==='go')f+=E(`M${x-18} ${y-11}l9 3M${x+18} ${y-11}l-9 3M${x-6} ${y+8}h12`,2.6)+`<circle class="me" cx="${x-11}" cy="${y-1}" r="3.6"/><circle class="me" cx="${x+11}" cy="${y-1}" r="3.6"/>`;
-  else if(mood==='sleep')f+=E(`M${x-15} ${y-2}q5 5 10 0M${x+5} ${y-2}q5 5 10 0`,2.6)+`<ellipse class="me" cx="${x}" cy="${y+9}" rx="2.6" ry="3"/><text class="mz" x="80" y="46" style="font-size:40px">z</text><text class="mz" x="100" y="28" style="font-size:30px">z</text>`;
+  const paw=(cx,cy,r)=>`<circle class="mb" cx="${cx}" cy="${cy}" r="${r||6}"/>`;
+  const smile=`<path class="mm" d="M${x-7} ${y+5}q7 11 14 0z"/>`;
+  const heart=cx=>`<path class="mh" d="M${cx} ${y+4}l-6.5-6.5a3.6 3.6 0 0 1 6.5-4.6a3.6 3.6 0 0 1 6.5 4.6z"/>`;
+  let f=`<ellipse class="mk" cx="${x-20}" cy="${y+7}" rx="8.5" ry="5.5"/><ellipse class="mk" cx="${x+20}" cy="${y+7}" rx="8.5" ry="5.5"/>`,arms;
+  if(mood==='happy'||mood==='hi')f+=E(`M${x-16} ${y-1}q5-7 10 0M${x+6} ${y-1}q5-7 10 0`,3)+smile;
+  else if(mood==='go'||mood==='flex')f+=E(`M${x-18} ${y-11}l9 3M${x+18} ${y-11}l-9 3`+(mood==='go'?`M${x-6} ${y+8}h12`:''),2.6)+`<g class="m-blink"><circle class="me" cx="${x-11}" cy="${y-1}" r="3.6"/><circle class="me" cx="${x+11}" cy="${y-1}" r="3.6"/></g>`+(mood==='flex'?smile:'');
+  else if(mood==='love')f+=`<g class="m-love">${heart(x-11)}${heart(x+11)}</g>`+smile;
+  else if(mood==='sleep')f+=E(`M${x-15} ${y-2}q5 5 10 0M${x+5} ${y-2}q5 5 10 0`,2.6)+`<ellipse class="me" cx="${x}" cy="${y+9}" rx="2.6" ry="3"/><text class="mz mz1" x="80" y="46" style="font-size:40px">z</text><text class="mz mz2" x="100" y="28" style="font-size:30px">z</text>`;
   else f+=E(`M${x-15} ${y-1}h8M${x+7} ${y-1}h8M${x-7} ${y+9}q3.5-4 7 0q3.5 4 7 0`,2.6)+`<path class="ms-drop" d="M${x+27} ${y-18}q-4 7 0 9q4-2 0-9z"/>`;
-  const low=mood==='tired'||mood==='sleep',dy=low?110:96,px=low?[42,78]:[30,90];
-  const paws=mood==='hi'?`<circle class="mb" cx="30" cy="96" r="6"/><circle class="mb" cx="101" cy="58" r="7"/><path class="mi" d="M108 44q5 4 3 10M113 40q7 6 4 15" stroke-width="2"/>`
-    :dumb(low?30:24,low?90:96,dy)+`<circle class="mb" cx="${px[0]}" cy="${low?106:dy}" r="6"/><circle class="mb" cx="${px[1]}" cy="${low?106:dy}" r="6"/>`;
-  return`<svg class="ms" viewBox="0 0 120 120" width="${size}" height="${size}" style="width:${size}px;height:${size}px" aria-hidden="true"><circle class="mb" cx="34" cy="40" r="11"/><circle class="mb" cx="86" cy="40" r="11"/><circle class="mr" cx="34" cy="40" r="5.5"/><circle class="mr" cx="86" cy="40" r="5.5"/><ellipse class="mb" cx="60" cy="74" rx="41" ry="38"/><ellipse class="ml" cx="60" cy="92" rx="25" ry="18"/>${f}${paws}</svg>`}
-// 鼠肌肌說話：一張小圖加對話框
+  if(mood==='hi')arms=paw(30,96)+`<g class="m-wave">${paw(101,58,7)}<path class="mi" d="M108 44q5 4 3 10M113 40q7 6 4 15" stroke-width="2"/></g>`;
+  else if(mood==='flex')arms=`<g class="m-flex"><path class="ma" d="M28 80L11 66L13 46"/>${paw(9,62,8.5)}${paw(13,42,7)}</g><g class="m-flex m-flex2"><path class="ma" d="M92 80L109 66L107 46"/>${paw(111,62,8.5)}${paw(107,42,7)}</g>`;
+  else if(mood==='love')arms=paw(46,100)+paw(74,100);
+  else if(mood==='tired'||mood==='sleep')arms=dumb(30,90,110)+paw(42,106)+paw(78,106);
+  else arms=`<g class="${mood==='go'?'m-lift':''}">${dumb(24,96,96)+paw(30,96)+paw(90,96)}</g>`;
+  return`<svg class="ms" viewBox="0 0 120 120" width="${size}" height="${size}" style="width:${size}px;height:${size}px" aria-hidden="true"><g class="m-breath"><circle class="mb" cx="34" cy="40" r="11"/><circle class="mb" cx="86" cy="40" r="11"/><circle class="mr" cx="34" cy="40" r="5.5"/><circle class="mr" cx="86" cy="40" r="5.5"/><ellipse class="mb" cx="60" cy="74" rx="41" ry="38"/><ellipse class="ml" cx="60" cy="92" rx="25" ry="18"/>${f}${arms}</g></svg>`}
+// 鼠肌肌說話：一張小圖加對話框；sayFun 遇到 ♥ 開頭的句子改用愛心眼
 const say=(mood,txt,size)=>`<div class="coach">${mascot(mood,size||64)}<p class="fun">${txt}</p></div>`;
+const sayFun=t=>t[0]==='♥'?say('love',t.slice(1)):say('go',t);
 
 /* ───── 畫面 ───── */
 const V=document.getElementById('view');
 const OB=[
- {k:'loc',q:'你在哪裡練？',sub:'選台大會套用實地調查的器材，並顯示即時人數。之後可以在「我的」修改。',opts:[['ntu','台大健身中心','機器重量用磅，和現場的配重片一樣'],['other','其他健身房','器材自己勾選，重量用公斤']]},
- {k:'exp',q:'你有重訓的經驗嗎？',opts:[['none','完全沒練過','第一次走進健身房'],['lt6','練過，但不到半年','知道一些動作，還不太會排課表'],['gt6','半年以上','想要更有系統地練']]},
- {k:'freq',q:'每週想練幾次？',sub:'剛開始練的話，一週 2–3 次就很足夠，恢復跟訓練一樣重要。',opts:[[2,'1–2 次'],[3,'3 次'],[4,'4 次以上']]},
- {k:'time',q:'每次大概有多少時間？',opts:[[30,'30 分鐘'],[45,'45 分鐘'],[60,'60 分鐘'],[75,'75 分鐘以上']]},
- {k:'goal',q:'主要目標是什麼？',opts:[['muscle','增肌','想變壯、線條更明顯'],['str','力量','想推得更重：重量大、次數少'],['fat','減脂','想變精實，搭配飲食效果最好'],['health','健康','維持體能、改善久坐姿勢']]},
- {k:'strength',q:'你覺得自己目前的力量？',sub:'用來估算第一次的起始重量，之後會依你每組的回饋調整。',opts:[['low','低','很少運動，提重物會吃力'],['mid','中','偶爾運動'],['high','高','常運動或常做體力活']]},
- {k:'sex',q:'你的生理性別？',sub:'男女平均肌力不同，用來估算第一次的起始重量。資料只存在這支手機。',opts:[['m','男'],['f','女'],['na','不想回答','用中間值估算，之後依回饋調整']]},
- {k:'age',q:'你的年齡？',sub:'50 歲以後肌力會慢慢下降，起始重量會保守一點。',opts:[['a18','18–29 歲'],['a30','30–49 歲'],['a50','50–64 歲'],['a65','65 歲以上','開始前建議先諮詢醫師或專業人員']]},
- {k:'body',q:'身高和體重（選填）',sub:'體重用來微調起始重量。資料只存在這支手機。',input:true}];
+ {k:'loc',m:'hi',q:'你在哪裡練？',sub:'選台大會套用實地調查的器材，並顯示即時人數。之後可以在「我的」修改。',opts:[['ntu','台大健身中心','機器重量用磅，和現場的配重片一樣'],['other','其他健身房','器材自己勾選，重量用公斤']]},
+ {k:'exp',m:'happy',q:'你有重訓的經驗嗎？',opts:[['none','完全沒練過','第一次走進健身房'],['lt6','練過，但不到半年','知道一些動作，還不太會排課表'],['gt6','半年以上','想要更有系統地練']]},
+ {k:'freq',m:'go',q:'每週想練幾次？',sub:'剛開始練的話，一週 2–3 次就很足夠，恢復跟訓練一樣重要。',opts:[[2,'1–2 次'],[3,'3 次'],[4,'4 次以上']]},
+ {k:'time',m:'go',q:'每次大概有多少時間？',opts:[[30,'30 分鐘'],[45,'45 分鐘'],[60,'60 分鐘'],[75,'75 分鐘以上']]},
+ {k:'goal',m:'flex',q:'主要目標是什麼？',opts:[['muscle','增肌','想變壯、線條更明顯'],['str','力量','想推得更重：重量大、次數少'],['fat','減脂','想變精實，搭配飲食效果最好'],['health','健康','維持體能、改善久坐姿勢']]},
+ {k:'strength',m:'go',q:'你覺得自己目前的力量？',sub:'用來估算第一次的起始重量，之後會依你每組的回饋調整。',opts:[['low','低','很少運動，提重物會吃力'],['mid','中','偶爾運動'],['high','高','常運動或常做體力活']]},
+ {k:'sex',m:'happy',q:'你的生理性別？',sub:'男女平均肌力不同，用來估算第一次的起始重量。資料只存在這支手機。',opts:[['m','男'],['f','女'],['na','不想回答','用中間值估算，之後依回饋調整']]},
+ {k:'age',m:'happy',q:'你的年齡？',sub:'50 歲以後肌力會慢慢下降，起始重量會保守一點。',opts:[['a18','18–29 歲'],['a30','30–49 歲'],['a50','50–64 歲'],['a65','65 歲以上','開始前建議先諮詢醫師或專業人員']]},
+ {k:'body',m:'love',q:'身高和體重（選填）',sub:'體重用來微調起始重量。資料只存在這支手機。',input:true}];
 function renderOnboarding(){const o=S.ob,step=o.step;
   if(step<0){V.innerHTML=`<div class="ob hero-copy">${say('hi','嗨，我是鼠肌肌，你的口袋教練！回答幾個問題，我幫你排課表。',80)}<h1>進健身房，不用再想要練什麼</h1><ul><li>回答 ${OB.length} 個問題，約 1 分鐘</li><li>依你的經驗和時間排好今天的課表，每個動作都有示意圖</li><li>器材有人在用時一鍵換動作，練完自動建議下次重量</li></ul><button class="btn primary" type="button" data-act="ob-start">開始</button><button class="btn link" type="button" data-act="ob-skip">先用預設值逛逛</button></div>`;return}
   const q=OB[step],a=o.ans;
-  let h=`<div class="ob"><div class="ob-prog" aria-label="第 ${step+1} 題，共 ${OB.length} 題">${OB.map((_,i)=>`<i class="${i<=step?'on':''}"></i>`).join('')}</div><h1>${q.q}</h1>${q.sub?`<p class="sub">${q.sub}</p>`:''}`;
+  let h=`<div class="ob"><div class="ob-prog" aria-label="第 ${step+1} 題，共 ${OB.length} 題">${OB.map((_,i)=>`<i class="${i<=step?'on':''}"></i>`).join('')}</div><div class="coach ob-ask">${mascot(q.m,72)}<h1 class="fun">${q.q}</h1></div>${q.sub?`<p class="sub">${q.sub}</p>`:''}`;
   if(q.input)h+=`<div class="inputs"><label for="ob-h">身高（公分）<input id="ob-h" inputmode="numeric" type="number" min="100" max="230" value="${a.h||''}" placeholder="170"></label><label for="ob-w">體重（公斤）<input id="ob-w" inputmode="decimal" type="number" min="30" max="200" value="${a.bw||''}" placeholder="65"></label></div><button class="btn primary" type="button" data-act="ob-finish">完成</button><button class="btn link" type="button" data-act="ob-finish" data-skip="1">略過這題</button>`;
   else h+=`<div class="choice">${q.opts.map(([v,t,d])=>`<button type="button" data-act="ob-pick" data-v="${v}" aria-pressed="${String(a[q.k])===String(v)}"><b>${t}</b>${d?`<span>${d}</span>`:''}</button>`).join('')}</div>`;
   h+=`<div class="row">${step>0?`<button class="btn sm ghost" type="button" data-act="ob-back">← 上一題</button>`:''}</div></div>`;
@@ -959,7 +968,7 @@ function renderToday(){
   if(!S.sel.length&&!S.draft&&!S.selCleared)S.sel=[...plan.ms];
   let h=loc()==='ntu'?crowdCard():'';
   const same=plan.ms.length===S.sel.length&&plan.ms.every(m=>S.sel.includes(m));
-  h+=`<h2 class="h-main">今天想練哪？</h2>${say('go',funFor(S.sel))}<div class="panel stack">
+  h+=`<h2 class="h-main">今天想練哪？</h2>${sayFun(funFor(S.sel))}<div class="panel stack">
    <p class="small muted" style="margin:0">${S.history.length?'':'還沒有紀錄，每個部位都可以練。'}點身體或下面的名稱，可以自己選。</p>
    <div class="map">${bodyMap(rec,S.sel)}<div class="legend"><span><i class="dot d-ready"></i>可以練</span><span><i class="dot d-mid"></i>還在恢復</span><span><i class="dot d-fresh"></i>剛練過</span><span><i class="dot d-sel"></i>已選</span></div></div>
    <div class="names">${MUS_ORDER.map(m=>`<button type="button" class="nm" data-act="mus" data-m="${m}" aria-pressed="${S.sel.includes(m)}"><i class="dot d-${rec[m].st}"></i>${MUS[m]}</button>`).join('')}</div>
@@ -1001,7 +1010,7 @@ function setRow(e,en,i,j,s){const isBw=e.unit==='bw'||e.unit==='sec',ru=e.unit==
 function renderSummary(){const h=S.history.find(x=>x.id===S.summary);if(!h){S.summary=null;return renderToday()}
   let vol=0,sets=0;for(const en of h.entries)for(const s of en.sets){sets++;vol+=(s.w||0)*s.r}
   const dur=Math.max(1,Math.round((h.end-h.t)/6e4));
-  V.innerHTML=`<h2 class="h-main">訓練完成</h2>${say('happy',fun(FUN.done,h.id),84)}<div class="panel stack"><div class="stats"><div class="stat"><div class="big">${dur}</div><span>分鐘</span></div><div class="stat"><div class="big">${sets}</div><span>組</span></div><div class="stat"><div class="big">${Math.round(vol).toLocaleString()}</div><span>總量 kg</span></div></div>
+  V.innerHTML=`<h2 class="h-main">訓練完成</h2>${say('flex',fun(FUN.done,h.id),84)}<div class="panel stack"><div class="stats"><div class="stat"><div class="big">${dur}</div><span>分鐘</span></div><div class="stat"><div class="big">${sets}</div><span>組</span></div><div class="stat"><div class="big">${Math.round(vol).toLocaleString()}</div><span>總量 kg</span></div></div>
   <p class="small muted" style="margin:0">總量＝重量 × 次數的加總，啞鈴以單手重量計，徒手動作不計。</p></div>
   <h2>下次怎麼練</h2><div class="stack">${h.entries.map(en=>{const e=BYID[en.id];if(!e)return'';const r=rx(e),sg=suggest(e,r,P().strength),best=en.sets.reduce((b,s)=>(s.w||0)*s.r>(b.w||0)*b.r?s:b,en.sets[0]);
     return`<article class="ex"><div class="ex-head"><div><h3>${esc(e.n)}</h3><div class="rx">最佳一組 <span class="num">${e.unit==='bw'||e.unit==='sec'?best.r+(e.unit==='sec'?' 秒':' 下'):wTxt(e,best.w)+' × '+best.r}</span></div></div></div><div class="sugg${sg.cls?' '+sg.cls:''}">${esc(sg.txt)}</div></article>`}).join('')||'<p class="muted">這次沒有打勾的組。</p>'}
@@ -1076,7 +1085,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
   else if(act==='ob-pick'){const q=OB[S.ob.step];S.ob.ans[q.k]=isNaN(+d.v)?d.v:+d.v;if(q.k==='loc'){S.loc=d.v;applyLoc()}S.ob.step++}
   else if(act==='ob-back'){S.ob.step=Math.max(-1,S.ob.step-1)}
   else if(act==='ob-finish'){const a=S.ob.ans;if(!d.skip){const hv=+document.getElementById('ob-h').value,wv=+document.getElementById('ob-w').value;a.h=hv>=100&&hv<=230?hv:null;a.bw=wv>=30&&wv<=200?wv:null}
-    S.profile={exp:a.exp||'none',freq:a.freq||3,time:a.time||45,goal:a.goal||'muscle',strength:a.strength||'mid',sex:a.sex||'na',age:a.age||null,h:a.h||null,bw:a.bw||null};S.time=S.profile.time;S.ob={step:0,ans:{}};S.tab='today';S.draft=null;S.sel=[];S.selCleared=false;toast('設定完成，可以產生今天的課表了');save();render();scrollTo(0,0);return}
+    S.profile={exp:a.exp||'none',freq:a.freq||3,time:a.time||45,goal:a.goal||'muscle',strength:a.strength||'mid',sex:a.sex||'na',age:a.age||null,h:a.h||null,bw:a.bw||null};S.time=S.profile.time;S.ob={step:0,ans:{}};S.tab='today';S.draft=null;S.sel=[];S.selCleared=false;toast('設定完成，可以產生今天的課表了','love');save();render();scrollTo(0,0);return}
   else if(act==='ob-redo'){S.ob={step:0,ans:{...P(),loc:loc()}};S.profile=null;S.obSkipped=false;save();render();scrollTo(0,0);return}
   else if(act==='tab'){S.tab=d.tab;save();render();scrollTo(0,0);return}
   else if(act==='apply-rec'){S.sel=[...todayPlanMs().ms];S.selCleared=false;S.draft=null}

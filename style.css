@@ -8,16 +8,16 @@ img{max-width:100%}
 :root{
   --bg:#e7eaed; --surface:#fbfcfd; --sunk:#f0f2f4; --ink:#14181c; --muted:#58626c; --line:#cdd3d9;
   --accent:#c9302a; --accent-ink:#ffffff; --ok:#2c8a57; --warn:#b98509; --tired:#c9302a; --rest:#2860bd; --body:#d5dade; --fig:#2b3238; --prop:#9aa4ad; --figline:#2b3238; --figfill:#d9dee3; --figfar:#b3bbc3; --propline:#7c8690; --plate:#3d444b;
-  --ham:#d9a066; --ham-belly:#fbefdc; --ham-ear:#f4b0c4; --blush:#f2728f; --ham-eye:#2c2c2a; --ham-mouth:#8a2a1a; --ham-bell:#5f5e5a; --drop:#6a9eff;
+  --ham:#d9a066; --ham-belly:#fbefdc; --ham-ear:#f4b0c4; --blush:#f2728f; --ham-eye:#2c2c2a; --ham-mouth:#8a2a1a; --ham-bell:#5f5e5a; --drop:#6a9eff; --heart:#e8344e;
   --f-body:"Noto Sans TC",system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;
   --f-num:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
   --bg:#101215; --surface:#191c20; --sunk:#14171a; --ink:#edf0f3; --muted:#9aa4ae; --line:#2d3339;
-  --accent:#ff5b4f; --accent-ink:#1a0806; --ok:#4cc184; --warn:#efbd3b; --tired:#ff6b60; --rest:#6a9eff; --body:#2c3238; --fig:#dfe5ea; --prop:#5f6973; --figline:#0e1013; --figfill:#c3cbd3; --figfar:#7f8a95; --propline:#3d454d; --plate:#aab3bc; --ham:#d9a066; --ham-belly:#fbefdc; --ham-ear:#f4b0c4; --blush:#f2728f; --ham-eye:#2c2c2a; --ham-mouth:#8a2a1a; --ham-bell:#aab3bc; --drop:#6a9eff; color-scheme:dark}}
+  --accent:#ff5b4f; --accent-ink:#1a0806; --ok:#4cc184; --warn:#efbd3b; --tired:#ff6b60; --rest:#6a9eff; --body:#2c3238; --fig:#dfe5ea; --prop:#5f6973; --figline:#0e1013; --figfill:#c3cbd3; --figfar:#7f8a95; --propline:#3d454d; --plate:#aab3bc; --ham:#d9a066; --ham-belly:#fbefdc; --ham-ear:#f4b0c4; --blush:#f2728f; --ham-eye:#2c2c2a; --ham-mouth:#8a2a1a; --ham-bell:#aab3bc; --drop:#6a9eff; --heart:#e8344e; color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#101215; --surface:#191c20; --sunk:#14171a; --ink:#edf0f3; --muted:#9aa4ae; --line:#2d3339;
-  --accent:#ff5b4f; --accent-ink:#1a0806; --ok:#4cc184; --warn:#efbd3b; --tired:#ff6b60; --rest:#6a9eff; --body:#2c3238; --fig:#dfe5ea; --prop:#5f6973; --figline:#0e1013; --figfill:#c3cbd3; --figfar:#7f8a95; --propline:#3d454d; --plate:#aab3bc; --ham:#d9a066; --ham-belly:#fbefdc; --ham-ear:#f4b0c4; --blush:#f2728f; --ham-eye:#2c2c2a; --ham-mouth:#8a2a1a; --ham-bell:#aab3bc; --drop:#6a9eff; color-scheme:dark}
+  --accent:#ff5b4f; --accent-ink:#1a0806; --ok:#4cc184; --warn:#efbd3b; --tired:#ff6b60; --rest:#6a9eff; --body:#2c3238; --fig:#dfe5ea; --prop:#5f6973; --figline:#0e1013; --figfill:#c3cbd3; --figfar:#7f8a95; --propline:#3d454d; --plate:#aab3bc; --ham:#d9a066; --ham-belly:#fbefdc; --ham-ear:#f4b0c4; --blush:#f2728f; --ham-eye:#2c2c2a; --ham-mouth:#8a2a1a; --ham-bell:#aab3bc; --drop:#6a9eff; --heart:#e8344e; color-scheme:dark}
 *{box-sizing:border-box}
 html,body{background:var(--bg);color:var(--ink)}
 body{font-family:var(--f-body);font-size:15px;line-height:1.55;-webkit-tap-highlight-color:transparent}
@@ -34,15 +34,41 @@ h2{font-size:13px;font-weight:700;letter-spacing:.08em;color:var(--muted);margin
 h2.h-main{font-size:24px;font-weight:900;letter-spacing:.02em;color:var(--ink);margin:26px 0 10px}
 .coach{display:flex;align-items:center;gap:10px;margin:-4px 0 12px}
 .coach .ms{flex:none}
+.ms{overflow:visible}
 .fun{position:relative;margin:0;font-size:15px;font-weight:700;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:9px 13px}
 .fun:before{content:"";position:absolute;left:-6px;top:50%;width:10px;height:10px;background:var(--surface);border-left:1px solid var(--line);border-bottom:1px solid var(--line);transform:translateY(-50%) rotate(45deg)}
 .ms .mb{fill:var(--ham)} .ms .ml{fill:var(--ham-belly)} .ms .mr{fill:var(--ham-ear)} .ms .mk{fill:var(--blush)}
 .ms .mi{stroke:var(--ham-eye);fill:none;stroke-linecap:round} .ms .me{fill:var(--ham-eye)} .ms .mm{fill:var(--ham-mouth)} .ms .md{fill:var(--ham-bell)} .ms .ms-drop{fill:var(--drop)}
 .ms .mz{fill:var(--muted);font-family:var(--f-num);font-weight:700}
+.ms .mh{fill:var(--heart)}
+.ms .ma{fill:none;stroke:var(--ham);stroke-width:11;stroke-linecap:round;stroke-linejoin:round}
+/* 鼠肌肌的動畫：呼吸、眨眼、揮手、zz 往上飄；系統設定「減少動態效果」時全部停止 */
+.ms .m-breath{transform-box:view-box;transform-origin:60px 112px;animation:ms-breath 3.2s ease-in-out infinite}
+.ms .m-blink{transform-box:fill-box;transform-origin:center;animation:ms-blink 4.5s infinite}
+.ms .m-wave{transform-box:view-box;transform-origin:90px 72px;animation:ms-wave 1.4s ease-in-out infinite}
+.ms .mz{animation:ms-z 2.6s ease-out infinite}
+.ms .mz2{animation-delay:1.3s}
+.ms .m-lift{animation:ms-lift 1.6s ease-in-out infinite}
+.ms .ms-drop{animation:ms-drop 2.2s ease-in infinite}
+.ms .m-flex{transform-box:view-box;transform-origin:28px 80px;animation:ms-flex 1.2s ease-in-out infinite}
+.ms .m-flex2{transform-origin:92px 80px;animation-name:ms-flex2}
+.ms .m-love .mh{transform-box:fill-box;transform-origin:center;animation:ms-love .9s ease-in-out infinite}
+@keyframes ms-lift{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
+@keyframes ms-drop{0%{transform:translateY(-3px);opacity:0}20%{opacity:1}100%{transform:translateY(14px);opacity:0}}
+@keyframes ms-flex{0%,100%{transform:rotate(0)}50%{transform:rotate(-8deg)}}
+@keyframes ms-flex2{0%,100%{transform:rotate(0)}50%{transform:rotate(8deg)}}
+@keyframes ms-love{0%,100%{transform:scale(1)}50%{transform:scale(1.25)}}
+@keyframes ms-breath{0%,100%{transform:scale(1,1)}50%{transform:scale(1.025,.97)}}
+@keyframes ms-blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+@keyframes ms-wave{0%,100%{transform:rotate(-10deg)}50%{transform:rotate(14deg)}}
+@keyframes ms-z{0%{transform:translate(0,6px);opacity:0}30%{opacity:1}100%{transform:translate(6px,-10px);opacity:0}}
+@media (prefers-reduced-motion:reduce){.ms *{animation:none!important}}
 .go-say{display:flex;align-items:center;gap:8px}
 .go-say .ms{flex:none}
 .go-say .go-tip{flex:1;min-width:0}
 .hero-copy .coach{margin:0 0 14px}
+.ob-ask{margin:0}
+.ob-ask h1.fun{font-size:20px;font-weight:900;line-height:1.35;padding:10px 14px}
 h3{font-size:17px;font-weight:700;margin:0;line-height:1.35}
 p{margin:0}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px}
