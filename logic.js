@@ -1,5 +1,5 @@
 (function (root) {
-  const LV = { low: '低', mid: '中', high: '高' };
+  const LV = { low: '吃力', mid: '普通', high: '輕鬆' };   // 吃力 → 起始重量輕一點
   const LVM = { low: 0.6, mid: 1, high: 1.4 };
 
   const fmtW = w => Number.isInteger(+w) ? String(+w) : String(+(+w).toFixed(2));
@@ -72,7 +72,7 @@
       const w = startW(e, lvl, bodyWeight, who);
       const p = who || {};
       const by = [p.sex === 'm' || p.sex === 'f' ? '性別' : '', AGEM[p.age] ? '年齡' : ''].filter(Boolean).join('、');
-      return { w, reps: r.lo, cls: '', first: true, txt: `第一次做：依「${LV[lvl]}」程度${by ? '和你的' + by : ''}估算，建議從 ${wTxt(e, w)} 開始。每組做完告訴我們感覺，會自動調整。` };
+      return { w, reps: r.lo, cls: '', first: true, txt: `第一次做：依你覺得「${LV[lvl]}」${by ? '和你的' + by : ''}估算，建議從 ${wTxt(e, w)} 開始。每組做完告訴我們感覺，會自動調整。` };
     }
     const top = Math.max(...last.sets.map(s => s.r));
     const w0 = Math.max(...last.sets.map(s => s.w || 0));
