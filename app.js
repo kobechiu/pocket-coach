@@ -257,7 +257,7 @@ function slotAvg(day, m) {
 }
 
 // 長條圖＋一句建議
-function goPanel(title, bars, tone, tip, note) {
+function goPanel(title, bars, tone, tip, note, mood) {
   const max = Math.max(1, ...bars.map(b => b.n));
   return `
     <h3>${title}</h3>
@@ -269,7 +269,7 @@ function goPanel(title, bars, tone, tip, note) {
         </div>
       `).join('')}
     </div>
-    <div class="go-tip ${tone}">${tip}</div>
+    ${mood ? `<div class="go-say">${mascot(mood, 52)}<div class="go-tip ${tone}">${tip}</div></div>` : `<div class="go-tip ${tone}">${tip}</div>`}
     <p class="small muted">${note}</p>
   `;
 }
@@ -326,7 +326,7 @@ function goCard() {
           ? `「現在」是即時人數；之後是同時段的歷史平均${ratio !== 1 ? '，並依今天的人數調整' : ''}。`
           : '暫時沒有即時人數，以下都是同時段的歷史平均。';
 
-        return goPanel('現在去，還是晚點去？', bars, later ? 'pick' : 'ok', tip, note);
+        return goPanel('現在去，還是晚點去？', bars, later ? 'pick' : 'ok', tip, note, later ? 'happy' : 'go');
       }
     }
   }
@@ -479,7 +479,23 @@ const FUN={
   rest:['休息結束，上吧！','下一組，你可以的。','時間到，別再滑手機囉。'],
   empty:['第一組總是最難的，開始吧。','空空的課表，等你來填。']};
 function fun(list,seed){let h=0;for(const ch of new Date().toDateString()+seed)h=(h*31+ch.charCodeAt(0))>>>0;return list[h%list.length]}
-function funFor(ms){const pool=ms.flatMap(m=>FUN[m]||[]);return fun(pool.length?pool:FUN.any,ms.join())}
+// 跟著「最後點的部位」說話：S.sel 依點選順序排列，最後一個就是剛剛點的
+function funFor(ms){const m=ms[ms.length-1];return m&&FUN[m]?fun(FUN[m],m):fun(FUN.any,'any')}
+
+/* ───── 吉祥物「鼠肌肌」：mood 是 happy（開心）、go（加油）、tired（累了）、hi（揮手）、sleep（睡覺）；顏色在 style.css 的 --ham 系列 ───── */
+function mascot(mood,size){const x=60,y=66,E=(a,b)=>`<path class="mi" d="${a}" stroke-width="${b}"/>`;
+  const dumb=(x1,x2,yy)=>`<rect class="md" x="${x1}" y="${yy-2}" width="${x2-x1}" height="4" rx="2"/><rect class="md" x="${x1-4}" y="${yy-8}" width="7" height="16" rx="2"/><rect class="md" x="${x2-3}" y="${yy-8}" width="7" height="16" rx="2"/>`;
+  let f=`<ellipse class="mk" cx="${x-20}" cy="${y+7}" rx="8.5" ry="5.5"/><ellipse class="mk" cx="${x+20}" cy="${y+7}" rx="8.5" ry="5.5"/>`;
+  if(mood==='happy'||mood==='hi')f+=E(`M${x-16} ${y-1}q5-7 10 0M${x+6} ${y-1}q5-7 10 0`,3)+`<path class="mm" d="M${x-7} ${y+5}q7 11 14 0z"/>`;
+  else if(mood==='go')f+=E(`M${x-18} ${y-11}l9 3M${x+18} ${y-11}l-9 3M${x-6} ${y+8}h12`,2.6)+`<circle class="me" cx="${x-11}" cy="${y-1}" r="3.6"/><circle class="me" cx="${x+11}" cy="${y-1}" r="3.6"/>`;
+  else if(mood==='sleep')f+=E(`M${x-15} ${y-2}q5 5 10 0M${x+5} ${y-2}q5 5 10 0`,2.6)+`<ellipse class="me" cx="${x}" cy="${y+9}" rx="2.6" ry="3"/><text class="mz" x="80" y="46" style="font-size:40px">z</text><text class="mz" x="100" y="28" style="font-size:30px">z</text>`;
+  else f+=E(`M${x-15} ${y-1}h8M${x+7} ${y-1}h8M${x-7} ${y+9}q3.5-4 7 0q3.5 4 7 0`,2.6)+`<path class="ms-drop" d="M${x+27} ${y-18}q-4 7 0 9q4-2 0-9z"/>`;
+  const low=mood==='tired'||mood==='sleep',dy=low?110:96,px=low?[42,78]:[30,90];
+  const paws=mood==='hi'?`<circle class="mb" cx="30" cy="96" r="6"/><circle class="mb" cx="101" cy="58" r="7"/><path class="mi" d="M108 44q5 4 3 10M113 40q7 6 4 15" stroke-width="2"/>`
+    :dumb(low?30:24,low?90:96,dy)+`<circle class="mb" cx="${px[0]}" cy="${low?106:dy}" r="6"/><circle class="mb" cx="${px[1]}" cy="${low?106:dy}" r="6"/>`;
+  return`<svg class="ms" viewBox="0 0 120 120" width="${size}" height="${size}" style="width:${size}px;height:${size}px" aria-hidden="true"><circle class="mb" cx="34" cy="40" r="11"/><circle class="mb" cx="86" cy="40" r="11"/><circle class="mr" cx="34" cy="40" r="5.5"/><circle class="mr" cx="86" cy="40" r="5.5"/><ellipse class="mb" cx="60" cy="74" rx="41" ry="38"/><ellipse class="ml" cx="60" cy="92" rx="25" ry="18"/>${f}${paws}</svg>`}
+// 鼠肌肌說話：一張小圖加對話框
+const say=(mood,txt,size)=>`<div class="coach">${mascot(mood,size||64)}<p class="fun">${txt}</p></div>`;
 
 /* ───── 畫面 ───── */
 const V=document.getElementById('view');
@@ -494,7 +510,7 @@ const OB=[
  {k:'age',q:'你的年齡？',sub:'50 歲以後肌力會慢慢下降，起始重量會保守一點。',opts:[['a18','18–29 歲'],['a30','30–49 歲'],['a50','50–64 歲'],['a65','65 歲以上','開始前建議先諮詢醫師或專業人員']]},
  {k:'body',q:'身高和體重（選填）',sub:'體重用來微調起始重量。資料只存在這支手機。',input:true}];
 function renderOnboarding(){const o=S.ob,step=o.step;
-  if(step<0){V.innerHTML=`<div class="ob hero-copy"><h1>進健身房，不用再想要練什麼</h1><ul><li>回答 ${OB.length} 個問題，約 1 分鐘</li><li>依你的經驗和時間排好今天的課表，每個動作都有示意圖</li><li>器材有人在用時一鍵換動作，練完自動建議下次重量</li></ul><button class="btn primary" type="button" data-act="ob-start">開始</button><button class="btn link" type="button" data-act="ob-skip">先用預設值逛逛</button></div>`;return}
+  if(step<0){V.innerHTML=`<div class="ob hero-copy">${say('hi','嗨，我是鼠肌肌，你的口袋教練！回答幾個問題，我幫你排課表。',80)}<h1>進健身房，不用再想要練什麼</h1><ul><li>回答 ${OB.length} 個問題，約 1 分鐘</li><li>依你的經驗和時間排好今天的課表，每個動作都有示意圖</li><li>器材有人在用時一鍵換動作，練完自動建議下次重量</li></ul><button class="btn primary" type="button" data-act="ob-start">開始</button><button class="btn link" type="button" data-act="ob-skip">先用預設值逛逛</button></div>`;return}
   const q=OB[step],a=o.ans;
   let h=`<div class="ob"><div class="ob-prog" aria-label="第 ${step+1} 題，共 ${OB.length} 題">${OB.map((_,i)=>`<i class="${i<=step?'on':''}"></i>`).join('')}</div><h1>${q.q}</h1>${q.sub?`<p class="sub">${q.sub}</p>`:''}`;
   if(q.input)h+=`<div class="inputs"><label for="ob-h">身高（公分）<input id="ob-h" inputmode="numeric" type="number" min="100" max="230" value="${a.h||''}" placeholder="170"></label><label for="ob-w">體重（公斤）<input id="ob-w" inputmode="decimal" type="number" min="30" max="200" value="${a.bw||''}" placeholder="65"></label></div><button class="btn primary" type="button" data-act="ob-finish">完成</button><button class="btn link" type="button" data-act="ob-finish" data-skip="1">略過這題</button>`;
@@ -642,6 +658,7 @@ function crowdCard() {
   if (!isOpen(t)) {
     const o = nextOpen(t);
     info = `
+      <div style="grid-column:1/-1">${say('sleep','健身房睡了，我也睡了。',56)}</div>
       <div><span class="big shut">現在不開放</span></div>
 
       <div><b>${o.word} ${clock(o.min)} 開</b></div>
@@ -942,7 +959,7 @@ function renderToday(){
   if(!S.sel.length&&!S.draft&&!S.selCleared)S.sel=[...plan.ms];
   let h=loc()==='ntu'?crowdCard():'';
   const same=plan.ms.length===S.sel.length&&plan.ms.every(m=>S.sel.includes(m));
-  h+=`<h2 class="h-main">今天想練哪？</h2><p class="fun">${funFor(S.sel)}</p><div class="panel stack">
+  h+=`<h2 class="h-main">今天想練哪？</h2>${say('go',funFor(S.sel))}<div class="panel stack">
    <p class="small muted" style="margin:0">${S.history.length?'':'還沒有紀錄，每個部位都可以練。'}點身體或下面的名稱，可以自己選。</p>
    <div class="map">${bodyMap(rec,S.sel)}<div class="legend"><span><i class="dot d-ready"></i>可以練</span><span><i class="dot d-mid"></i>還在恢復</span><span><i class="dot d-fresh"></i>剛練過</span><span><i class="dot d-sel"></i>已選</span></div></div>
    <div class="names">${MUS_ORDER.map(m=>`<button type="button" class="nm" data-act="mus" data-m="${m}" aria-pressed="${S.sel.includes(m)}"><i class="dot d-${rec[m].st}"></i>${MUS[m]}</button>`).join('')}</div>
@@ -962,7 +979,7 @@ function renderWorkout(){
   const a=S.active,mins=Math.max(0,Math.round((Date.now()-a.start)/6e4)),doneSets=a.entries.reduce((n,en)=>n+en.sets.filter(s=>s.done).length,0),total=a.entries.reduce((n,en)=>n+en.sets.length,0);
   let h=`<div class="panel live"><div><div class="small muted">訓練中 · ${a.free?'自己挑的動作':GOALS[a.goal]||''}</div><div><span class="big" id="mins">${mins}</span> 分鐘 · <span class="num" style="font-size:20px">${doneSets}/${total}</span> 組</div></div>
     ${a.occ.length?`<div class="small"><span class="muted">有人在用：</span><span class="occ" style="display:inline-flex">${a.occ.map(q=>`<button type="button" data-act="unocc" data-q="${q}" aria-pressed="true" aria-label="取消標記 ${EQ[q]}">${EQ[q]} ✕</button>`).join('')}</span></div>`:''}</div><div class="stack" style="margin-top:12px">`;
-  if(!a.entries.length)h+=`<div class="notice"><b>${fun(FUN.empty,'w')}</b>按「＋ 加一個動作」挑今天要做的，重量會帶入你上次的紀錄。</div>`;
+  if(!a.entries.length)h+=`${say('tired',fun(FUN.empty,'w'))}<div class="notice">按「＋ 加一個動作」挑今天要做的，重量會帶入你上次的紀錄。</div>`;
   h+=a.entries.map((en,i)=>{const e=BYID[en.id],allDone=en.sets.length&&en.sets.every(s=>s.done),busy=e.eq.some(q=>a.occ.includes(q));
     return`<article class="ex${allDone?' done':''}" id="ex-${i}"><div class="ex-head"><div><h3>${esc(e.n)}</h3><div class="rx">練${MUS[e.m]} · ${rxText(e,en.rx)}</div></div><span class="badge">${allDone?'完成':en.sets.filter(s=>s.done).length+'/'+en.sets.length}</span>${delBtn(e,i,'active')}</div>
       ${delArm===i?`<div class="confirm"><span>這個動作已經記錄 ${en.sets.filter(s=>s.done).length} 組，刪掉就不會存進紀錄。</span><button class="btn sm" type="button" data-act="del" data-i="${i}" data-where="active" data-force="1">刪除</button><button class="btn sm ghost" type="button" data-act="del-cancel">不要</button></div>`:''}
@@ -984,7 +1001,7 @@ function setRow(e,en,i,j,s){const isBw=e.unit==='bw'||e.unit==='sec',ru=e.unit==
 function renderSummary(){const h=S.history.find(x=>x.id===S.summary);if(!h){S.summary=null;return renderToday()}
   let vol=0,sets=0;for(const en of h.entries)for(const s of en.sets){sets++;vol+=(s.w||0)*s.r}
   const dur=Math.max(1,Math.round((h.end-h.t)/6e4));
-  V.innerHTML=`<h2 class="h-main">訓練完成</h2><p class="fun">${fun(FUN.done,h.id)}</p><div class="panel stack"><div class="stats"><div class="stat"><div class="big">${dur}</div><span>分鐘</span></div><div class="stat"><div class="big">${sets}</div><span>組</span></div><div class="stat"><div class="big">${Math.round(vol).toLocaleString()}</div><span>總量 kg</span></div></div>
+  V.innerHTML=`<h2 class="h-main">訓練完成</h2>${say('happy',fun(FUN.done,h.id),84)}<div class="panel stack"><div class="stats"><div class="stat"><div class="big">${dur}</div><span>分鐘</span></div><div class="stat"><div class="big">${sets}</div><span>組</span></div><div class="stat"><div class="big">${Math.round(vol).toLocaleString()}</div><span>總量 kg</span></div></div>
   <p class="small muted" style="margin:0">總量＝重量 × 次數的加總，啞鈴以單手重量計，徒手動作不計。</p></div>
   <h2>下次怎麼練</h2><div class="stack">${h.entries.map(en=>{const e=BYID[en.id];if(!e)return'';const r=rx(e),sg=suggest(e,r,P().strength),best=en.sets.reduce((b,s)=>(s.w||0)*s.r>(b.w||0)*b.r?s:b,en.sets[0]);
     return`<article class="ex"><div class="ex-head"><div><h3>${esc(e.n)}</h3><div class="rx">最佳一組 <span class="num">${e.unit==='bw'||e.unit==='sec'?best.r+(e.unit==='sec'?' 秒':' 下'):wTxt(e,best.w)+' × '+best.r}</span></div></div></div><div class="sugg${sg.cls?' '+sg.cls:''}">${esc(sg.txt)}</div></article>`}).join('')||'<p class="muted">這次沒有打勾的組。</p>'}
@@ -992,7 +1009,7 @@ function renderSummary(){const h=S.history.find(x=>x.id===S.summary);if(!h){S.su
 
 function renderLog(){const list=[...S.history].sort((a,b)=>b.t-a.t);const wd='日一二三四五六',fm={light:'輕',heavy:'重'};
   let h=`<h2>訓練紀錄 · ${list.length} 次</h2>`;
-  if(!list.length)h+=`<div class="panel"><p><b>${fun(FUN.empty,'log')}</b><br>到「今天」產生課表，練完按「結束訓練」就會存在這裡。</p></div>`;
+  if(!list.length)h+=`${say('tired',fun(FUN.empty,'log'))}<div class="panel"><p>到「今天」產生課表，練完按「結束訓練」就會存在這裡。</p></div>`;
   h+=`<div class="stack">`+list.map(x=>{const d=new Date(x.t);return`<article class="panel log-item"><div class="ex-head"><div><h3>${d.getMonth()+1}/${d.getDate()}（${wd[d.getDay()]}）</h3><div class="rx">${x.ms.map(m=>MUS[m]).join('、')}${GOALS[x.goal]?' · '+GOALS[x.goal]:''}</div></div>${x.sample?'<span class="badge">範例</span>':''}</div>
     ${x.entries.map(en=>{const e=BYID[en.id];if(!e)return'';return`<div class="log-ex"><span>${esc(e.n)}</span><span>${en.sets.map(s=>(e.unit==='bw'||e.unit==='sec'?s.r+(e.unit==='sec'?'s':''):showW(e,s.w)+(e.lb?'磅':'')+'×'+s.r)+(fm[s.f]?'<small>·'+fm[s.f]+'</small>':'')).join(' ')}</span></div>`}).join('')}</article>`}).join('')+`</div>`;
   if(list.length)h+=`<p class="small muted" style="margin-top:8px">「·輕」「·重」是你當組回報的感覺，會影響下次的重量建議。</p>`;
@@ -1039,9 +1056,10 @@ function closeSheet(){document.getElementById('sheet').hidden=true;sheetCtx=null
 let rest=null,restTimer=null,actx=null;
 function beep(){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();const t=actx.currentTime;for(const [d,f] of [[0,880],[.22,880],[.44,1320]]){const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=f;g.gain.setValueAtTime(.0001,t+d);g.gain.exponentialRampToValueAtTime(.25,t+d+.02);g.gain.exponentialRampToValueAtTime(.0001,t+d+.18);o.connect(g).connect(actx.destination);o.start(t+d);o.stop(t+d+.2)}}catch(e){}try{navigator.vibrate&&navigator.vibrate([180,80,180])}catch(e){}}
 function startRest(sec){rest={end:Date.now()+sec*1000,total:sec};try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume&&actx.resume()}catch(e){}document.getElementById('restbar').hidden=false;tickRest();clearInterval(restTimer);restTimer=setInterval(tickRest,250)}
-function tickRest(){if(!rest)return;const left=Math.max(0,rest.end-Date.now()),s=Math.ceil(left/1000);document.getElementById('restTime').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');document.getElementById('restBar').style.width=(left/(rest.total*1000)*100)+'%';if(left<=0){stopRest();beep();toast(FUN.rest[Math.floor(Math.random()*FUN.rest.length)])}}
+function tickRest(){if(!rest)return;const left=Math.max(0,rest.end-Date.now()),s=Math.ceil(left/1000);document.getElementById('restTime').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');document.getElementById('restBar').style.width=(left/(rest.total*1000)*100)+'%';if(left<=0){stopRest();beep();toast(FUN.rest[Math.floor(Math.random()*FUN.rest.length)],'go')}}
 function stopRest(){rest=null;clearInterval(restTimer);document.getElementById('restbar').hidden=true}
-let toastT=null;function toast(t){const el=document.getElementById('toast');el.textContent=t;el.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>el.hidden=true,2600)}
+// mood 有值時，提示左邊會出現鼠肌肌
+let toastT=null;function toast(t,mood){const el=document.getElementById('toast');el.innerHTML=mood?mascot(mood,40)+`<span>${esc(t)}</span>`:esc(t);el.classList.toggle('with-ms',!!mood);el.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>el.hidden=true,mood?3600:2600)}
 let wake=null;async function keepAwake(){try{wake=await navigator.wakeLock.request('screen')}catch(e){}}
 
 /* ───── 事件 ───── */
