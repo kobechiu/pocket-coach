@@ -463,6 +463,24 @@ function applyImport(mode){if(!pendingImport||!Array.isArray(pendingImport.histo
   if(S.loc)applyLoc();S.summary=null;S.active=null;S.draft=null;S.tab='today'
   save();render();toast(importMsg);scrollTo(0,0)}
 
+/* ───── 趣味句子：同一天、同樣的選擇會拿到同一句，不會一直跳 ───── */
+const FUN={
+  quads:['腿日，別想逃。','上半身再壯，也要有腿撐著。','深蹲架在等你。'],
+  posterior:['腿日，別想逃。','臀腿練好，走路都有風。'],
+  calves:['小腿：最常被忘記的肌肉。'],
+  chest:['胸肌不會自己長出來。','臥推椅空著嗎？快去。'],
+  back:['背是練給別人看的。','好姿勢從練背開始。'],
+  shoulders:['寬肩膀，從今天開始。'],
+  biceps:['袖子準備好被撐開了嗎？'],
+  triceps:['手臂的肉，三頭佔了大半。'],
+  core:['腹肌一半在這裡練，一半在廚房。'],
+  any:['你的肌肉在等你。','少滑一下手機，多做一組。','今天不練，明天的你會怪你。','別再站在器材前發呆了。','來都來了，練一下吧。','沙發會想你，但它可以等。'],
+  done:['又變強一點了。','今天的你，贏過昨天的你。','記下來了，下次再加一點。','肌肉正在偷偷長大中。','喝水、吃飯、睡飽，剩下交給時間。'],
+  rest:['休息結束，上吧！','下一組，你可以的。','時間到，別再滑手機囉。'],
+  empty:['第一組總是最難的，開始吧。','空空的課表，等你來填。']};
+function fun(list,seed){let h=0;for(const ch of new Date().toDateString()+seed)h=(h*31+ch.charCodeAt(0))>>>0;return list[h%list.length]}
+function funFor(ms){const pool=ms.flatMap(m=>FUN[m]||[]);return fun(pool.length?pool:FUN.any,ms.join())}
+
 /* ───── 畫面 ───── */
 const V=document.getElementById('view');
 const OB=[
@@ -867,7 +885,6 @@ function heatmapCard() {
       </div>
 
       <p class="small muted">
-        依據過去 ${weekly.days} 天的歷史資料統計，
         每格代表 30 分鐘（手機上每格 1 小時）。
       </p>
 
@@ -903,6 +920,11 @@ function bodyMap(rec,sel){
   const fig=(cx,map)=>`<g transform="translate(${cx},2)"><ellipse class="base" cx="0" cy="22" rx="12.5" ry="15.5"/><rect class="base" x="-6" y="35" width="12" height="11" rx="3"/><g class="base">${both(BODY_L)}</g>${Object.entries(map).map(([m,p])=>g(m,p)).join('')}</g>`;
   return`<svg viewBox="0 0 300 282" role="img" aria-label="身體部位與恢復狀態，點選肌群可選擇要練的部位">${fig(75,MAP_F)}${fig(225,MAP_B)}<text x="75" y="280" text-anchor="middle">正面</text><text x="225" y="280" text-anchor="middle">背面</text></svg>`}
 function seg(name,opts,cur,label,mini){return`<div class="field">${label?`<span id="lab-${name}">${label}</span>`:''}<div class="seg${mini?' mini':''}" role="group" ${label?`aria-labelledby="lab-${name}"`:`aria-label="${name}"`}>${opts.map(([v,t])=>`<button type="button" data-act="set" data-k="${name}" data-v="${v}" aria-pressed="${String(cur)===String(v)}">${t}</button>`).join('')}</div></div>`}
+// 從課表拿掉一個動作；這個部位沒有其他動作時也從這次的部位拿掉。keep：面板還開著，課表空了也先不要清掉
+function removeEntry(where,i,keep){const draft=where==='draft',list=draft?S.draft.items:S.active.entries,en=list.splice(i,1)[0];delArm=-1;
+  const ms=draft?S.draftMs:S.active.ms,m=BYID[en.id].m;
+  if(ms&&!list.some(x=>BYID[x.id].m===m)){if(draft)S.draftMs=ms.filter(x=>x!==m);else{const k=ms.indexOf(m);if(k>=0)ms.splice(k,1)}}
+  if(draft&&!list.length&&!keep)S.draft=null}
 let delArm=-1;   // 訓練中要刪掉已記錄的動作時，先問一次
 function delBtn(e,i,where){return`<button type="button" class="x-del" data-act="del" data-i="${i}" data-where="${where}" aria-label="刪除 ${esc(e.n)}">✕</button>`}
 // 只有機器和纜繩會遇到磅／公斤不一樣，槓鈴、啞鈴不顯示
@@ -920,7 +942,7 @@ function renderToday(){
   if(!S.sel.length&&!S.draft&&!S.selCleared)S.sel=[...plan.ms];
   let h=loc()==='ntu'?crowdCard():'';
   const same=plan.ms.length===S.sel.length&&plan.ms.every(m=>S.sel.includes(m));
-  h+=`<h2>今天練哪裡？</h2><div class="panel stack">
+  h+=`<h2 class="h-main">今天想練哪？</h2><p class="fun">${funFor(S.sel)}</p><div class="panel stack">
    <p class="small muted" style="margin:0">${S.history.length?'':'還沒有紀錄，每個部位都可以練。'}點身體或下面的名稱，可以自己選。</p>
    <div class="map">${bodyMap(rec,S.sel)}<div class="legend"><span><i class="dot d-ready"></i>可以練</span><span><i class="dot d-mid"></i>還在恢復</span><span><i class="dot d-fresh"></i>剛練過</span><span><i class="dot d-sel"></i>已選</span></div></div>
    <div class="names">${MUS_ORDER.map(m=>`<button type="button" class="nm" data-act="mus" data-m="${m}" aria-pressed="${S.sel.includes(m)}"><i class="dot d-${rec[m].st}"></i>${MUS[m]}</button>`).join('')}</div>
@@ -940,7 +962,7 @@ function renderWorkout(){
   const a=S.active,mins=Math.max(0,Math.round((Date.now()-a.start)/6e4)),doneSets=a.entries.reduce((n,en)=>n+en.sets.filter(s=>s.done).length,0),total=a.entries.reduce((n,en)=>n+en.sets.length,0);
   let h=`<div class="panel live"><div><div class="small muted">訓練中 · ${a.free?'自己挑的動作':GOALS[a.goal]||''}</div><div><span class="big" id="mins">${mins}</span> 分鐘 · <span class="num" style="font-size:20px">${doneSets}/${total}</span> 組</div></div>
     ${a.occ.length?`<div class="small"><span class="muted">有人在用：</span><span class="occ" style="display:inline-flex">${a.occ.map(q=>`<button type="button" data-act="unocc" data-q="${q}" aria-pressed="true" aria-label="取消標記 ${EQ[q]}">${EQ[q]} ✕</button>`).join('')}</span></div>`:''}</div><div class="stack" style="margin-top:12px">`;
-  if(!a.entries.length)h+=`<div class="notice">還沒有動作。按「＋ 加一個動作」挑今天要做的，重量會帶入你上次的紀錄。</div>`;
+  if(!a.entries.length)h+=`<div class="notice"><b>${fun(FUN.empty,'w')}</b>按「＋ 加一個動作」挑今天要做的，重量會帶入你上次的紀錄。</div>`;
   h+=a.entries.map((en,i)=>{const e=BYID[en.id],allDone=en.sets.length&&en.sets.every(s=>s.done),busy=e.eq.some(q=>a.occ.includes(q));
     return`<article class="ex${allDone?' done':''}" id="ex-${i}"><div class="ex-head"><div><h3>${esc(e.n)}</h3><div class="rx">練${MUS[e.m]} · ${rxText(e,en.rx)}</div></div><span class="badge">${allDone?'完成':en.sets.filter(s=>s.done).length+'/'+en.sets.length}</span>${delBtn(e,i,'active')}</div>
       ${delArm===i?`<div class="confirm"><span>這個動作已經記錄 ${en.sets.filter(s=>s.done).length} 組，刪掉就不會存進紀錄。</span><button class="btn sm" type="button" data-act="del" data-i="${i}" data-where="active" data-force="1">刪除</button><button class="btn sm ghost" type="button" data-act="del-cancel">不要</button></div>`:''}
@@ -962,7 +984,7 @@ function setRow(e,en,i,j,s){const isBw=e.unit==='bw'||e.unit==='sec',ru=e.unit==
 function renderSummary(){const h=S.history.find(x=>x.id===S.summary);if(!h){S.summary=null;return renderToday()}
   let vol=0,sets=0;for(const en of h.entries)for(const s of en.sets){sets++;vol+=(s.w||0)*s.r}
   const dur=Math.max(1,Math.round((h.end-h.t)/6e4));
-  V.innerHTML=`<h2>訓練完成</h2><div class="panel stack"><div class="stats"><div class="stat"><div class="big">${dur}</div><span>分鐘</span></div><div class="stat"><div class="big">${sets}</div><span>組</span></div><div class="stat"><div class="big">${Math.round(vol).toLocaleString()}</div><span>總量 kg</span></div></div>
+  V.innerHTML=`<h2 class="h-main">訓練完成</h2><p class="fun">${fun(FUN.done,h.id)}</p><div class="panel stack"><div class="stats"><div class="stat"><div class="big">${dur}</div><span>分鐘</span></div><div class="stat"><div class="big">${sets}</div><span>組</span></div><div class="stat"><div class="big">${Math.round(vol).toLocaleString()}</div><span>總量 kg</span></div></div>
   <p class="small muted" style="margin:0">總量＝重量 × 次數的加總，啞鈴以單手重量計，徒手動作不計。</p></div>
   <h2>下次怎麼練</h2><div class="stack">${h.entries.map(en=>{const e=BYID[en.id];if(!e)return'';const r=rx(e),sg=suggest(e,r,P().strength),best=en.sets.reduce((b,s)=>(s.w||0)*s.r>(b.w||0)*b.r?s:b,en.sets[0]);
     return`<article class="ex"><div class="ex-head"><div><h3>${esc(e.n)}</h3><div class="rx">最佳一組 <span class="num">${e.unit==='bw'||e.unit==='sec'?best.r+(e.unit==='sec'?' 秒':' 下'):wTxt(e,best.w)+' × '+best.r}</span></div></div></div><div class="sugg${sg.cls?' '+sg.cls:''}">${esc(sg.txt)}</div></article>`}).join('')||'<p class="muted">這次沒有打勾的組。</p>'}
@@ -970,7 +992,7 @@ function renderSummary(){const h=S.history.find(x=>x.id===S.summary);if(!h){S.su
 
 function renderLog(){const list=[...S.history].sort((a,b)=>b.t-a.t);const wd='日一二三四五六',fm={light:'輕',heavy:'重'};
   let h=`<h2>訓練紀錄 · ${list.length} 次</h2>`;
-  if(!list.length)h+=`<div class="panel"><p>還沒有紀錄。到「今天」產生課表，練完按「結束訓練」就會存在這裡。</p></div>`;
+  if(!list.length)h+=`<div class="panel"><p><b>${fun(FUN.empty,'log')}</b><br>到「今天」產生課表，練完按「結束訓練」就會存在這裡。</p></div>`;
   h+=`<div class="stack">`+list.map(x=>{const d=new Date(x.t);return`<article class="panel log-item"><div class="ex-head"><div><h3>${d.getMonth()+1}/${d.getDate()}（${wd[d.getDay()]}）</h3><div class="rx">${x.ms.map(m=>MUS[m]).join('、')}${GOALS[x.goal]?' · '+GOALS[x.goal]:''}</div></div>${x.sample?'<span class="badge">範例</span>':''}</div>
     ${x.entries.map(en=>{const e=BYID[en.id];if(!e)return'';return`<div class="log-ex"><span>${esc(e.n)}</span><span>${en.sets.map(s=>(e.unit==='bw'||e.unit==='sec'?s.r+(e.unit==='sec'?'s':''):showW(e,s.w)+(e.lb?'磅':'')+'×'+s.r)+(fm[s.f]?'<small>·'+fm[s.f]+'</small>':'')).join(' ')}</span></div>`}).join('')}</article>`}).join('')+`</div>`;
   if(list.length)h+=`<p class="small muted" style="margin-top:8px">「·輕」「·重」是你當組回報的感覺，會影響下次的重量建議。</p>`;
@@ -1001,11 +1023,11 @@ function openSwap(where,i){const list=where==='draft'?S.draft.items:S.active.ent
 function openAdd(where){const ms=where==='draft'?S.draftMs||[]:S.active.ms||[];sheetCtx={where,add:true,added:0,m:ms[ms.length-1]||S.sel[0]||'chest'};drawSheet();document.getElementById('sheet').hidden=false}
 function lastTxt(e){const l=lastSets(e.id);if(!l)return'';const s=l.sets[0];return' · 上次 '+(e.unit==='bw'||e.unit==='sec'?s.r+(e.unit==='sec'?' 秒':' 下'):wTxt(e,s.w)+' × '+s.r)}
 function drawAdd(){const {where,m}=sheetCtx,list=where==='draft'?S.draft.items:S.active.entries,ids=list.map(x=>x.id);
-  const cand=EX.filter(x=>x.m===m&&!ids.includes(x.id)&&avail(x,where==='active'?S.active.occ:[])&&x.lv<=maxLv());
+  const cand=EX.filter(x=>x.m===m&&(ids.includes(x.id)||avail(x,where==='active'?S.active.occ:[])&&x.lv<=maxLv()));
   document.getElementById('sheetIn').setAttribute('aria-label','加一個動作');
   document.getElementById('sheetIn').innerHTML=`<div class="ex-head"><div><div class="small muted">${sheetCtx.added?`已加入 ${sheetCtx.added} 個，可以繼續挑`:'可以連續挑好幾個，加到最後面'}</div><h3>要加什麼動作？</h3></div><button class="btn sm${sheetCtx.added?' primary':' ghost'}" type="button" data-act="close-sheet">${sheetCtx.added?'完成':'關閉'}</button></div>
    <div class="names">${MUS_ORDER.map(k=>`<button type="button" class="nm" data-act="add-mus" data-m="${k}" aria-pressed="${k===m}">${MUS[k]}</button>`).join('')}</div>
-   <div class="stack">${cand.length?cand.map(x=>`<button type="button" class="alt" data-act="add-pick" data-id="${x.id}">${figure(x)}<b>${esc(x.n)}</b><span class="why">${x.eq.length?'用'+x.eq.map(q=>EQ[q]).join('＋'):'徒手'}${lastTxt(x)}</span><span class="eqs">${eqChips(x)}</span></button>`).join(''):`<div class="notice">沒有其他可用的${MUS[m]}動作了。可以到「我的」確認器材清單。</div>`}</div>`}
+   <div class="stack">${cand.length?cand.map(x=>`<button type="button" class="alt${ids.includes(x.id)?' on':''}" data-act="add-pick" data-id="${x.id}" aria-pressed="${ids.includes(x.id)}">${figure(x)}<b>${esc(x.n)}${ids.includes(x.id)?'<span class="added">✓ 已加入</span>':''}</b><span class="why">${x.eq.length?'用'+x.eq.map(q=>EQ[q]).join('＋'):'徒手'}${lastTxt(x)}</span><span class="eqs">${eqChips(x)}</span></button>`).join(''):`<div class="notice">沒有其他可用的${MUS[m]}動作了。可以到「我的」確認器材清單。</div>`}</div>`}
 function drawSheet(){if(sheetCtx.add)return drawAdd();document.getElementById('sheetIn').setAttribute('aria-label','換動作');const {where,i,occ}=sheetCtx,list=where==='draft'?S.draft.items:S.active.entries,e=BYID[list[i].id];
   const cand=alts(e,occ,list.map(x=>x.id));
   document.getElementById('sheetIn').innerHTML=`<div class="ex-head"><div><div class="small muted">${where==='active'?'有人在用，換一個':'換一個動作'}</div><h3>${esc(e.n)} → 同樣練${MUS[e.m]}</h3></div><button class="btn sm ghost" type="button" data-act="close-sheet">關閉</button></div>
@@ -1017,7 +1039,7 @@ function closeSheet(){document.getElementById('sheet').hidden=true;sheetCtx=null
 let rest=null,restTimer=null,actx=null;
 function beep(){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();const t=actx.currentTime;for(const [d,f] of [[0,880],[.22,880],[.44,1320]]){const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=f;g.gain.setValueAtTime(.0001,t+d);g.gain.exponentialRampToValueAtTime(.25,t+d+.02);g.gain.exponentialRampToValueAtTime(.0001,t+d+.18);o.connect(g).connect(actx.destination);o.start(t+d);o.stop(t+d+.2)}}catch(e){}try{navigator.vibrate&&navigator.vibrate([180,80,180])}catch(e){}}
 function startRest(sec){rest={end:Date.now()+sec*1000,total:sec};try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume&&actx.resume()}catch(e){}document.getElementById('restbar').hidden=false;tickRest();clearInterval(restTimer);restTimer=setInterval(tickRest,250)}
-function tickRest(){if(!rest)return;const left=Math.max(0,rest.end-Date.now()),s=Math.ceil(left/1000);document.getElementById('restTime').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');document.getElementById('restBar').style.width=(left/(rest.total*1000)*100)+'%';if(left<=0){stopRest();beep();toast('休息結束，開始下一組')}}
+function tickRest(){if(!rest)return;const left=Math.max(0,rest.end-Date.now()),s=Math.ceil(left/1000);document.getElementById('restTime').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');document.getElementById('restBar').style.width=(left/(rest.total*1000)*100)+'%';if(left<=0){stopRest();beep();toast(FUN.rest[Math.floor(Math.random()*FUN.rest.length)])}}
 function stopRest(){rest=null;clearInterval(restTimer);document.getElementById('restbar').hidden=true}
 let toastT=null;function toast(t){const el=document.getElementById('toast');el.textContent=t;el.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>el.hidden=true,2600)}
 let wake=null;async function keepAwake(){try{wake=await navigator.wakeLock.request('screen')}catch(e){}}
@@ -1049,18 +1071,19 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
   else if(act==='start'){delArm=-1;S.active={start:Date.now(),goal:P().goal,ms:[...S.draftMs],entries:S.draft.items,occ:[]};S.draft=null;keepAwake();save();render();scrollTo(0,0);return}
   else if(act==='swap'){openSwap(d.where,+d.i);return}
   else if(act==='occ'){const o=sheetCtx.occ,k=o.indexOf(d.q);if(k>=0)o.splice(k,1);else o.push(d.q);drawSheet();return}
-  else if(act==='close-sheet'){const added=sheetCtx&&sheetCtx.added;closeSheet();if(added){const el=document.querySelectorAll('article.ex');el.length&&el[el.length-1].scrollIntoView({block:'center'})}return}
+  else if(act==='close-sheet'){const added=sheetCtx&&sheetCtx.added;closeSheet();if(S.draft&&!S.draft.items.length){S.draft=null;save();render()}if(added){const el=document.querySelectorAll('article.ex');el.length&&el[el.length-1].scrollIntoView({block:'center'})}return}
   else if(act==='free'){S.active={start:Date.now(),goal:P().goal,ms:[],entries:[],occ:[],free:true};S.draft=null;delArm=-1;keepAwake();save();render();scrollTo(0,0);openAdd('active');return}
   else if(act==='del-cancel'){delArm=-1}
   else if(act==='del'){const i=+d.i,draft=d.where==='draft',list=draft?S.draft.items:S.active.entries,en=list[i];
     if(!draft&&en.sets.some(s=>s.done)&&!d.force){delArm=i;render();return}
-    list.splice(i,1);delArm=-1;const ms=draft?S.draftMs:S.active.ms,m=BYID[en.id].m;
-    if(ms&&!list.some(x=>BYID[x.id].m===m)){const k=ms.indexOf(m);if(k>=0){if(draft)S.draftMs=ms.filter(x=>x!==m);else ms.splice(k,1)}}
-    if(draft&&!list.length)S.draft=null;toast('已刪除 '+BYID[en.id].n)}
+    removeEntry(d.where,i);toast('已刪除 '+BYID[en.id].n)}
   else if(act==='add-open'){delArm=-1;openAdd(d.where);return}
   else if(act==='add-mus'){sheetCtx.m=d.m;drawSheet();return}
-  else if(act==='add-pick'){const {where}=sheetCtx,e=BYID[d.id],list=where==='draft'?S.draft.items:S.active.entries,ms=where==='draft'?(S.draftMs=[...(S.draftMs||[])]):S.active.ms;
-    list.push(mkEntry(e));if(!ms.includes(e.m))ms.push(e.m);sheetCtx.added++;toast('已加入 '+e.n);save();render();drawSheet();return}
+  else if(act==='add-pick'){const {where}=sheetCtx,e=BYID[d.id],list=where==='draft'?S.draft.items:S.active.entries,ms=where==='draft'?(S.draftMs=[...(S.draftMs||[])]):S.active.ms,i=list.findIndex(x=>x.id===e.id);
+    if(i>=0){if(list[i].sets.some(s=>s.done)){toast('這個動作已經記錄過組數，要刪除請按卡片上的 ✕');return}
+      removeEntry(where,i,true);sheetCtx.added=Math.max(0,sheetCtx.added-1);toast('已取消 '+e.n)}
+    else{list.push(mkEntry(e));if(!ms.includes(e.m))ms.push(e.m);sheetCtx.added++;toast('已加入 '+e.n)}
+    save();render();drawSheet();return}
   else if(act==='unit'){const e=BYID[d.id];S.units=S.units||{};S.units[e.id]=e.lb?'kg':'lb';applyLoc();
     for(const en of [...(S.draft?S.draft.items:[]),...(S.active?S.active.entries:[])])if(en.id===e.id){const old=en.sg.w;en.sg=suggest(e,en.rx,en.lvl);for(const s of en.sets)if(!s.done&&s.w!=null)s.w=s.w===old?en.sg.w:+(Math.round(s.w/e.inc)*e.inc).toFixed(2)}
     toast(e.n+' 改用'+(e.lb?'磅':'公斤'))}

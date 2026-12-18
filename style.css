@@ -30,6 +30,9 @@ button{cursor:pointer}
 .brand small{display:block;font-family:var(--f-num);font-weight:700;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-top:4px}
 .tag{color:var(--muted);font-size:13px}
 h2{font-size:13px;font-weight:700;letter-spacing:.08em;color:var(--muted);margin:22px 0 8px;text-wrap:balance}
+h2.h-main{font-size:24px;font-weight:900;letter-spacing:.02em;color:var(--ink);margin:26px 0 10px}
+h2.h-main+.fun{margin:-6px 0 10px}
+.fun{font-size:15px;font-weight:700;color:var(--accent);margin:0 0 10px}
 h3{font-size:17px;font-weight:700;margin:0;line-height:1.35}
 p{margin:0}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px}
@@ -193,6 +196,8 @@ p{margin:0}
 .alt .fig{grid-row:span 3;padding:3px 4px 0}
 .alt b{font-size:16px}
 .alt .why{font-size:13px;color:var(--muted)}
+.alt.on{border-color:var(--ok);box-shadow:inset 0 0 0 1.5px var(--ok)}
+.alt .added{display:inline-block;margin-left:8px;font-size:12px;font-weight:700;color:var(--ok);vertical-align:2px}
 .occ{display:flex;gap:6px;flex-wrap:wrap}
 .occ button{min-height:36px;border-radius:9px;border:1px solid var(--line);background:var(--sunk);padding:4px 10px;font-size:13px;font-weight:700}
 .occ button[aria-pressed="true"]{border-color:var(--tired);color:var(--tired);background:var(--surface)}
