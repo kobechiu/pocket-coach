@@ -5,12 +5,19 @@ const MUS={chest:'胸',back:'背',shoulders:'肩',biceps:'二頭',triceps:'三�
 const MUS_ORDER=['chest','back','shoulders','biceps','triceps','core','quads','posterior','calves'];
 const BIG=['chest','back','quads','posterior'];
 const UPPER=['chest','back','shoulders','biceps','triceps'],LOWER=['quads','posterior','calves','core'];
-const EQ={barbell:'槓鈴',rack:'深蹲架',bench:'臥推椅',db:'啞鈴',kb:'壺鈴',cable:'纜繩機',lat:'滑輪下拉機',row:'坐姿划船機',chestpress:'胸推機',pecdeck:'蝴蝶機',smith:'史密斯機',legpress:'腿推機',legext:'腿伸屈機',legcurl:'腿彎舉機',pullup:'引體向上架',dip:'雙槓',triceppress:'三頭下壓機',shoulderpress:'肩推機',backext:'坐姿背部伸展機',pronelegcurl:'趴姿彎腿機',torsorot:'腰部旋轉機'};
-const MACHINE=['chestpress','pecdeck','lat','row','legpress','legext','legcurl','triceppress','shoulderpress','backext','pronelegcurl','torsorot'];
+const EQ={barbell:'槓鈴',rack:'深蹲架',bench:'臥推椅',db:'啞鈴',kb:'壺鈴',cable:'纜繩機',lat:'滑輪下拉機',row:'坐姿划船機',chestpress:'胸推機',pecdeck:'蝴蝶機',smith:'史密斯機',legpress:'腿推機',legext:'腿伸屈機',legcurl:'腿彎舉機',pullup:'引體向上架',dip:'雙槓',triceppress:'三頭下壓機',shoulderpress:'肩推機',backext:'坐姿背部伸展機',pronelegcurl:'趴姿彎腿機',torsorot:'腰部旋轉機',lateralm:'側平舉機',curlm:'二頭彎舉機',seatlegpress:'坐姿腿推機（插銷）',hipthrustm:'臀推機'};
+const MACHINE=['chestpress','pecdeck','lat','row','legpress','legext','legcurl','triceppress','shoulderpress','backext','pronelegcurl','torsorot','lateralm','curlm','seatlegpress','hipthrustm'];
 /* 器材清單依台大健身中心實地調查（docs/equipment-survey.md，王紹恩 12/6）：以上器材台大都有 */
-/* 台大的插銷式機器配重是磅（調查寫 12.5pd–200pd，腿推機是公斤；使用者測試回報纜繩機是公斤）。每個動作也可以在課表上自己換單位（S.units）。內部一律存公斤，選台大時這些機器改成每格 12.5 磅、畫面顯示磅 */
-const LB_EQ=['lat','pecdeck','legext','legcurl','chestpress','triceppress','shoulderpress','backext','pronelegcurl','torsorot'];
-const LB_STEP=12.5;   // 每格幾磅（還沒實地確認，確認後改這裡）
+/* 台大的機器都是公斤（12/18 實地拍照，對照 Life Fitness／Hammer Strength 官方規格：划船機配重 138 kg、肩推機 95 kg，和配重片上最大的數字一樣）。
+   STACK 是台大每台機器配重片上的數字（公斤），選台大時建議的重量只會是這些數字。L([起點,每格,終點],…) 產生一段一段的數字。
+   標「推測」的是照片看不到下半部，照同品牌機器的規律補上。沒列的機器照加重單位 e.inc 對齊。 */
+const L=(...segs)=>segs.flatMap(([a,d,b])=>{const r=[];for(let w=a;w<=b+1e-9;w+=d)r.push(+w.toFixed(2));return r});
+const HS=L([5,5,25],[32,7,95]);   // Hammer Strength／Life Fitness 常見：上面五片每格 5，下面每格 7
+const STACK={shoulderpress:HS,lateralm:HS,curlm:HS,legcurl:HS/*推測*/,legext:L([5,7,96])/*推測，看得到 5–75*/,row:L([5,7,138]),torsorot:L([5,7.5,80]),
+  seatlegpress:L([5,10,135])/*推測，看得到 5–65*/,cable:L([2.5,2.5,17.5],[21.25,3.75,47.5])};
+// 同樣用纜繩、但在另一台機器上做的動作，照動作 id 另外指定：纜繩坐姿划船在 Life Fitness 雙邊滑輪（Low Row）
+const STACK_EX={cablerow:L([5,7.5,50],[60,10,130])};
+const LB_STEP=10;   // 使用者把某個動作改用磅時，每格幾磅
 
 /* ───── 動作資料：id, 名稱, 英文, 主要肌群, 次要, 動作模式, 器材, 難度, 多關節, 加重單位, 單位, 中等程度起始重量(kg), 要點, 示意圖 ───── */
 const EX=[];
@@ -35,10 +42,12 @@ X('dbpress','啞鈴肩推','dumbbell shoulder press','shoulders',['triceps'],'vp
 X('ohp','槓鈴肩推','overhead press','shoulders',['triceps','core'],'vpress',['barbell','rack'],2,1,2.5,'kg',20,'臀腹收緊，槓沿臉前推過頭頂。','ohp');
 X('smithpress','史密斯肩推','smith machine shoulder press','shoulders',['triceps'],'vpress',['smith','bench'],1,1,2.5,'kg',15,'槓落在下巴高度，不要撞到頭。');
 X('mshpress','機械式肩推','machine shoulder press','shoulders',['triceps'],'vpress',['shoulderpress'],1,1,2.5,'kg',15,'座椅調到握把與肩同高，背貼椅背往上推，頂端手肘不要鎖死。');
+X('lateralm','側平舉機','lateral raise machine','shoulders',[],'lateral',['lateralm'],1,0,2.5,'kg',15,'手肘靠在護墊上，用手肘往外抬到肩膀高度，慢慢放下。');
 X('lateral','啞鈴側平舉','dumbbell lateral raise','shoulders',[],'lateral',['db'],1,0,1,'each',4,'手肘微彎，舉到肩膀高度，慢慢放下。');
 X('cablelat','纜繩側平舉','cable lateral raise','shoulders',[],'lateral',['cable'],1,0,1.25,'kg',2.5,'站在纜繩側邊，從身體對側拉起。');
 X('facepull','臉拉','face pull','shoulders',['back'],'rear',['cable'],1,0,2.5,'kg',15,'繩子拉向眉心，手肘抬高。');
 X('revfly','反向蝴蝶機','reverse pec deck','shoulders',['back'],'rear',['pecdeck'],1,0,2.5,'kg',15,'面向椅背，手臂往後打開，練後三角。','revfly');
+X('curlm','二頭彎舉機','biceps curl machine','biceps',[],'curl',['curlm'],1,0,2.5,'kg',15,'上臂貼平護墊，彎到最高點停一下，再慢慢放下。');
 X('dbcurl','啞鈴彎舉','dumbbell curl','biceps',[],'curl',['db'],1,0,1,'each',6,'上臂貼緊身體，不要用身體甩。');
 X('bbcurl','槓鈴彎舉','barbell curl','biceps',[],'curl',['barbell'],1,0,2.5,'kg',15,'手肘固定在身側，控制下放速度。');
 X('cablecurl','纜繩彎舉','cable curl','biceps',[],'curl',['cable'],1,0,2.5,'kg',15,'全程保持張力，頂點停一下。');
@@ -58,10 +67,12 @@ X('smithsq','史密斯深蹲','smith machine squat','quads',['posterior'],'squat
 X('legpress','腿推機','leg press','quads',['posterior'],'squat',['legpress'],1,1,5,'kg',60,'下背貼緊椅背，膝蓋不要完全鎖死。','legpress');
 X('goblet','高腳杯深蹲','goblet squat','quads',['posterior','core'],'squat',['db'],1,1,2,'kg',10,'啞鈴抱在胸前，挺胸往下蹲。','goblet');
 X('bss','保加利亞分腿蹲','bulgarian split squat','quads',['posterior'],'lunge',['db','bench'],2,1,2,'each',6,'後腳放椅上，重心在前腳。');
+X('seatlp','坐姿腿推機（插銷）','seated leg press','quads',['posterior'],'squat',['seatlegpress'],1,1,5,'kg',50,'背貼椅背，腳踩踏板中間，膝蓋不要完全鎖死。','legpress');
 X('legext','腿伸屈機','leg extension','quads',[],'kneeext',['legext'],1,0,2.5,'kg',25,'膝蓋對準機器轉軸，頂點停一下。');
 X('rdl','羅馬尼亞硬舉','romanian deadlift','posterior',['back'],'hinge',['barbell'],2,1,5,'kg',30,'膝微彎、髖往後推，槓貼著腿下滑。');
 X('backextm','坐姿背部伸展機','seated back extension','back',['posterior'],'hinge',['backext'],1,0,2.5,'kg',25,'骨盆固定在座椅上，用下背把靠墊往後推到身體打直，不要過度後仰。','backext');
 X('dbrdl','啞鈴羅馬尼亞硬舉','dumbbell romanian deadlift','posterior',['back'],'hinge',['db'],1,1,2,'each',10,'背打直，大腿後側有拉長感就回來。');
+X('thrustm','臀推機','hip thrust machine','posterior',['quads'],'thrust',['hipthrustm'],1,1,5,'kg',30,'上背靠墊、繫好腰帶，頂點夾臀停一下，下巴微收。');
 X('hipthrust','槓鈴臀推','barbell hip thrust','posterior',['quads'],'thrust',['barbell','bench'],1,1,5,'kg',30,'上背靠椅，頂點夾臀，下巴微收。');
 X('smiththrust','史密斯臀推','smith machine hip thrust','posterior',[],'thrust',['smith','bench'],1,1,5,'kg',30,'槓墊放在髖部，頂點停一秒。');
 X('legcurl','腿彎舉機','leg curl','posterior',[],'kneeflex',['legcurl'],1,0,2.5,'kg',20,'髖部貼墊，慢慢放回去。');
@@ -72,7 +83,8 @@ X('smithcalf','史密斯提踵','smith machine calf raise','calves',[],'calf',['
 X('lpcalf','腿推機提踵','leg press calf raise','calves',[],'calf',['legpress'],1,0,5,'kg',50,'只用腳尖推，膝蓋保持微彎。','lpcalf');
 const BYID=Object.fromEntries(EX.map(e=>[e.id,e]));
 function applyLoc(){const ntu=loc()==='ntu';for(const e of EX){if(e.inc0==null)e.inc0=e.inc;
-  const u=(S.units||{})[e.id];e.lb=e.unit==='kg'&&(u?u==='lb':ntu&&e.eq.some(q=>LB_EQ.includes(q)));e.inc=e.lb?LB_STEP/Logic.LB:e.inc0}}
+  e.lb=e.unit==='kg'&&(S.units||{})[e.id]==='lb';e.inc=e.lb?LB_STEP/Logic.LB:e.inc0;
+  const q=e.eq.find(k=>STACK[k]),st=STACK_EX[e.id]||(q&&STACK[q]);e.stack=ntu&&!e.lb&&e.unit==='kg'&&st?st:null}}
 const showW=(e,w)=>e.lb?String(Math.round(w*Logic.LB*2)/2):fmtW(w),wTxt=Logic.wTxt;
 const GOALS={muscle:'增肌',str:'力量',fat:'減脂',health:'健康'};
 const COUNT={30:4,45:5,60:6,75:7};
@@ -404,6 +416,8 @@ function recovery(){const t=lastTrained(),now=Date.now(),out={};for(const m of M
 function lastSets(id){let best=null;for(const h of S.history){if(h.sample)continue;const en=h.entries.find(x=>x.id===id&&x.sets.length);if(en&&(!best||h.t>best.t))best={t:h.t,sets:en.sets}}return best}
 function avail(e,occ){return e.eq.every(q=>S.gym[q]&&!(occ||[]).includes(q))}
 const minW = e => Logic.minW(e);
+// 往上或往下跳 n 格：台大有配重片數字的機器跳到下一片，其他照加重單位
+const stepN=(e,w,n)=>{for(let k=0;k<Math.abs(n);k++)w=Logic.stepW(e,w,Math.sign(n));return w};
 const startW = (e, lvl) => Logic.startW(e, lvl, +(P().bw || 0), WHO());
 const rx = e => Logic.rx(e, P());
 function suggest(e,r,lvl){ return Logic.suggest(e, r, lvl, lastSets(e.id), +(P().bw || 0), WHO()); }
@@ -509,7 +523,7 @@ const sayFun=t=>t[0]==='♥'?say('love',t.slice(1)):say('go',t);
 /* ───── 畫面 ───── */
 const V=document.getElementById('view');
 const OB=[
- {k:'loc',m:'hi',q:'你在哪裡練？',sub:'選台大會套用實地調查的器材，並顯示即時人數。之後可以在「我的」修改。',opts:[['ntu','台大健身中心','機器重量用磅，和現場的配重片一樣'],['other','其他健身房','器材自己勾選，重量用公斤']]},
+ {k:'loc',m:'hi',q:'你在哪裡練？',sub:'選台大會套用實地調查的器材，並顯示即時人數。之後可以在「設定」修改。',opts:[['ntu','台大健身中心','機器重量照現場配重片上的數字建議'],['other','其他健身房','器材自己勾選，重量用公斤']]},
  {k:'exp',m:'happy',q:'你有重訓的經驗嗎？',opts:[['none','完全沒練過','第一次走進健身房'],['lt6','練過，但不到半年','知道一些動作，還不太會排課表'],['gt6','半年以上','想要更有系統地練']]},
  {k:'freq',m:'go',q:'每週想練幾次？',sub:'剛開始練的話，一週 2–3 次就很足夠，恢復跟訓練一樣重要。',opts:[[2,'1–2 次'],[3,'3 次'],[4,'4 次以上']]},
  {k:'time',m:'go',q:'每次大概有多少時間？',opts:[[30,'30 分鐘'],[45,'45 分鐘'],[60,'60 分鐘'],[75,'75 分鐘以上']]},
@@ -972,16 +986,16 @@ function renderToday(){
    <p class="small muted" style="margin:0">${S.history.length?'':'還沒有紀錄，每個部位都可以練。'}點身體或下面的名稱，可以自己選。</p>
    <div class="map">${bodyMap(rec,S.sel)}<div class="legend"><span><i class="dot d-ready"></i>可以練</span><span><i class="dot d-mid"></i>還在恢復</span><span><i class="dot d-fresh"></i>剛練過</span><span><i class="dot d-sel"></i>已選</span></div></div>
    <div class="names">${MUS_ORDER.map(m=>`<button type="button" class="nm" data-act="mus" data-m="${m}" aria-pressed="${S.sel.includes(m)}"><i class="dot d-${rec[m].st}"></i>${MUS[m]}</button>`).join('')}</div>
-   <details class="why-rec"><summary>${same?'已選好建議的部位':'建議練'+plan.ms.map(m=>MUS[m]).join('、')}，為什麼？</summary><p>${esc(plan.why)}</p></details>${same?'':'<button class="btn link" type="button" data-act="apply-rec">改回建議</button>'}`;
+   <details class="why-rec"><summary>${same?'已選好建議的部位':'建議練'+plan.ms.map(m=>MUS[m]).join('、')}，為什麼？</summary><p>${esc(plan.why)}</p></details>${same?'':'<button class="btn link" type="button" data-act="apply-rec">依照建議</button>'}`;
   h+=seg('time',[[30,'30 分'],[45,'45 分'],[60,'60 分'],[75,'75 分']],S.time,'今天有多少時間')+
    `<button class="btn primary" type="button" data-act="gen" ${S.sel.length?'':'disabled'}>${S.sel.length?'產生課表：'+S.sel.map(m=>MUS[m]).join('、'):'先選要練的部位'}</button>${S.sel.length?'<button class="btn link" type="button" data-act="clear-sel">清除選擇</button>':''}</div>
    <div class="panel free"><div><b>已經知道要練什麼？</b><span class="small muted">不用建議，自己一個個挑動作，直接記錄。</span></div><button class="btn" type="button" data-act="free">自己挑動作</button></div>`;
   if(S.draft){const d=S.draft;
-    h+=`<h2 id="draftHead">課表預覽 · ${d.items.length} 個動作 · ${GOALS[p.goal]}</h2><div class="stack">`+(d.short.length?`<div class="notice">這間健身房的器材不夠排 ${d.short.join('、')} 的動作，可以到「我的」調整器材。</div>`:'')+
+    h+=`<h2 id="draftHead">課表預覽 · ${d.items.length} 個動作 · ${GOALS[p.goal]}</h2><div class="stack">`+(d.short.length?`<div class="notice">這間健身房的器材不夠排 ${d.short.join('、')} 的動作，可以到「設定」調整器材。</div>`:'')+
     d.items.map((en,i)=>{const e=BYID[en.id];return`<article class="ex">${figure(e)}<div class="ex-head"><div><h3>${esc(e.n)}</h3><div class="rx">練${MUS[e.m]} · ${rxText(e,en.rx)}</div></div><span class="badge">${e.eq.some(q=>MACHINE.includes(q))?'器械':e.eq.length?'自由重量':'徒手'}</span>${delBtn(e,i,'draft')}</div>
-      ${lvlPicker(en,i,'draft')}<div class="sugg${en.sg.cls?' '+en.sg.cls:''}">${esc(en.sg.txt)}</div><div class="cue">${esc(e.cue)}</div><div class="eqs">${eqChips(e)}</div>
+      ${lvlPicker(en,i,'draft')}<div class="sugg${en.sg.cls?' '+en.sg.cls:''}">${esc(en.sg.txt)}</div><div class="eqs">${eqChips(e)}</div>
       <div class="ex-actions"><button class="btn sm" type="button" data-act="swap" data-i="${i}" data-where="draft">換一個</button>${unitBtn(e)}<a class="btn sm" href="https://www.youtube.com/results?search_query=${encodeURIComponent(e.n+' '+e.en)}" target="_blank" rel="noopener">教學影片 ↗</a></div></article>`}).join('')+
-    `<button class="btn" type="button" data-act="add-open" data-where="draft">＋ 加一個動作</button><p class="small muted">示意圖是簡化的線條圖，只表示起始與結束姿勢，正式版可換成實拍照片。</p><button class="btn primary" type="button" data-act="start">開始訓練</button></div>`}
+    `<button class="btn" type="button" data-act="add-open" data-where="draft">＋ 加一個動作</button><button class="btn primary" type="button" data-act="start">開始訓練</button><p class="small muted">示意圖是簡化的線條圖，只表示起始與結束姿勢，正式版可換成實拍照片。</p></div>`}
   V.innerHTML=h}
 
 function renderWorkout(){
@@ -1029,14 +1043,14 @@ function renderMe(){const p=P(),on=Object.keys(EQ).filter(k=>S.gym[k]).length;
   let h=`<h2>我的設定</h2><div class="panel stack"><dl class="kvs" style="margin:0"><div><dt>重訓經驗</dt><dd>${EXP[p.exp]}</dd></div><div><dt>每週</dt><dd>${freqT}</dd></div><div><dt>每次</dt><dd>${p.time} 分鐘</dd></div><div><dt>目標</dt><dd>${goalT}</dd></div><div><dt>力量自評</dt><dd>${LV[p.strength]}</dd></div><div><dt>性別／年齡</dt><dd>${SEXT[p.sex]||'—'}／${AGET[p.age]||'—'}</dd></div><div><dt>身高／體重</dt><dd>${p.h?p.h+' 公分':'—'}／${p.bw?p.bw+' 公斤':'—'}</dd></div></dl>
    ${S.profile?'':'<p class="small muted">目前使用預設值。</p>'}<button class="btn" type="button" data-act="ob-redo">重新回答問卷</button></div>
   <h2>在哪裡練</h2><div class="panel stack"><div class="seg" role="group" aria-label="在哪裡練">${[['ntu','台大健身中心'],['other','其他健身房']].map(([v,t])=>`<button type="button" data-act="loc" data-v="${v}" aria-pressed="${loc()===v}">${t}</button>`).join('')}</div><p class="small muted">${loc()==='ntu'?'首頁會顯示台大即時人數與熱度圖，機器重量用磅。':'首頁不顯示台大人數，重量都用公斤。'}</p></div>
-  <h2>健身房器材 · 可用 ${on}／${Object.keys(EQ).length} 項</h2><div class="notice">${loc()==='ntu'?'依台大健身中心實地調查（12/6），以下器材現場都有；插銷式機器的重量用磅。':'請關掉你的健身房沒有的器材。'}關掉的器材不會出現在課表和換動作裡。</div>
+  <h2>健身房器材 · 可用 ${on}／${Object.keys(EQ).length} 項</h2><div class="notice">${loc()==='ntu'?'依台大健身中心實地調查（12/6、12/18），以下器材現場都有；機器重量是公斤，建議的重量會對齊配重片上的數字。':'請關掉你的健身房沒有的器材。'}關掉的器材不會出現在課表和換動作裡。</div>
   <div class="panel" style="margin-top:10px">${Object.entries(EQ).map(([k,n])=>`<div class="toggle"><span>${n} <span class="small muted">· ${EX.filter(e=>e.eq.includes(k)).length} 個動作</span></span><button type="button" class="sw" data-act="eq" data-q="${k}" aria-pressed="${!!S.gym[k]}" aria-label="${n}"></button></div>`).join('')}</div>
   <h2>資料</h2><div class="panel stack">${S.confirmClear?`<div class="confirm"><span>刪除這台裝置上的所有紀錄和設定？無法復原。</span><button class="btn sm" type="button" data-act="reset" data-force="1">全部刪除</button><button class="btn sm ghost" type="button" data-act="cancel-clear">取消</button></div>`:`<button class="btn" type="button" data-act="reset">刪除全部紀錄並重新開始</button>`}</div>`+`<h2>備份與搬家</h2><div class="panel stack"><p class="small muted" style="margin:0">匯出或匯入個人設定、器材設定與訓練紀錄（不含範例紀錄）。</p><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-act="backup-export">匯出備份</button><button class="btn" type="button" data-act="backup-pick">匯入備份</button></div><input id="backup-file-input" type="file" accept="application/json" style="display:none">${importErr?`<div class="notice">${esc(importErr)}</div>`:''}${importMsg&&!pendingImport?`<div class="notice">${esc(importMsg)}</div>`:''}${pendingImport?`<div class="confirm stack" style="margin-top:8px"><span>將匯入 ${pendingImport.history.length} 筆訓練紀錄</span><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn primary" type="button" data-act="backup-merge">合併（依 id 去重）</button><button class="btn" type="button" data-act="backup-replace">取代（先清空再匯入）</button><button class="btn" type="button" data-act="backup-cancel">取消</button></div></div>`:''}</div>`;
   V.innerHTML=h}
 
 function render(){const ob=!S.profile&&!S.obSkipped;document.getElementById('tabs').hidden=ob;
   if(ob){renderOnboarding();return}
-  for(const t of['today','log','me']){const b=document.getElementById('tab-'+t);if(S.tab===t)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');b.innerHTML={today:'今天',log:'紀錄',me:'我的'}[t]+(t==='today'&&S.active&&S.tab!=='today'?'<i class="pip" aria-label="訓練中"></i>':'')}
+  for(const t of['today','log','me']){const b=document.getElementById('tab-'+t);if(S.tab===t)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');b.innerHTML={today:'今天',log:'紀錄',me:'設定'}[t]+(t==='today'&&S.active&&S.tab!=='today'?'<i class="pip" aria-label="訓練中"></i>':'')}
   if(S.tab==='log')renderLog();else if(S.tab==='me')renderMe();else renderToday()}
 
 /* ───── 換動作面板 ───── */
@@ -1112,7 +1126,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
     else{list.push(mkEntry(e));if(!ms.includes(e.m))ms.push(e.m);sheetCtx.added++;toast('已加入 '+e.n)}
     save();render();drawSheet();return}
   else if(act==='unit'){const e=BYID[d.id];S.units=S.units||{};S.units[e.id]=e.lb?'kg':'lb';applyLoc();
-    for(const en of [...(S.draft?S.draft.items:[]),...(S.active?S.active.entries:[])])if(en.id===e.id){const old=en.sg.w;en.sg=suggest(e,en.rx,en.lvl);for(const s of en.sets)if(!s.done&&s.w!=null)s.w=s.w===old?en.sg.w:+(Math.round(s.w/e.inc)*e.inc).toFixed(2)}
+    for(const en of [...(S.draft?S.draft.items:[]),...(S.active?S.active.entries:[])])if(en.id===e.id){const old=en.sg.w;en.sg=suggest(e,en.rx,en.lvl);for(const s of en.sets)if(!s.done&&s.w!=null)s.w=s.w===old?en.sg.w:Logic.snapW(e,s.w)}
     toast(e.n+' 改用'+(e.lb?'磅':'公斤'))}
   else if(act==='pick'){const {where,i,occ}=sheetCtx,e=BYID[d.id];
     if(where==='draft'){S.draft.items[i]=mkEntry(e)}
@@ -1120,14 +1134,14 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
     closeSheet();toast('換成 '+e.n);save();render();return}
   else if(act==='unocc'){S.active.occ=S.active.occ.filter(q=>q!==d.q)}
   else if(act==='bump'){const s=S.active.entries[+d.i].sets[+d.j],e=BYID[S.active.entries[+d.i].id];
-    if(d.f==='w'){const stp=e.lb?e.inc:e.unit==='each'?1:(e.inc>=5?5:2.5);s.w=Math.max(0,+((s.w||0)+stp*(+d.d)).toFixed(2))}else s.r=Math.max(0,(+s.r||0)+(+d.d)*(e.unit==='sec'?5:1))}
+    if(d.f==='w'){if(e.stack)s.w=stepN(e,s.w||e.stack[0],+d.d);else{const stp=e.lb?e.inc:e.unit==='each'?1:(e.inc>=5?5:2.5);s.w=Math.max(0,+((s.w||0)+stp*(+d.d)).toFixed(2))}}else s.r=Math.max(0,(+s.r||0)+(+d.d)*(e.unit==='sec'?5:1))}
   else if(act==='tick'){const en=S.active.entries[+d.i],s=en.sets[+d.j],e=BYID[en.id];
     if(!s.done&&e.unit!=='bw'&&e.unit!=='sec'&&(s.w==null||s.w==='')){toast('先填這組的重量');const inp=document.getElementById(`w-${d.i}-${d.j}`);inp&&inp.focus();return}
     s.done=!s.done;if(s.done){const next=en.sets[+d.j+1];if(next&&!next.done&&(next.w==null||next.w===''))next.w=s.w;const allDone=S.active.entries.every(x=>x.sets.every(q=>q.done));if(!allDone)startRest(en.rx.rest);else{stopRest();toast('全部完成，可以結束訓練了')}}}
   else if(act==='feel'){const en=S.active.entries[+d.i],s=en.sets[+d.j],e=BYID[en.id],delta=FEELD[d.v]-(FEELD[s.f]||0);s.f=d.v;
     const rest2=en.sets.slice(+d.j+1).filter(q=>!q.done);
     if(delta&&rest2.length){if(e.unit==='bw'||e.unit==='sec'){for(const q of rest2)q.r=Math.max(1,(+q.r||0)+delta*(e.unit==='sec'?5:2));toast(`下一組改成 ${rest2[0].r} ${e.unit==='sec'?'秒':'下'}`)}
-      else{for(const q of rest2)q.w=+Math.max(minW(e),(+q.w||+s.w||0)+delta*e.inc).toFixed(2);toast(`下一組調整為 ${wTxt(e,rest2[0].w)}`)}}
+      else{for(const q of rest2)q.w=stepN(e,+q.w||+s.w||minW(e),delta);toast(`下一組調整為 ${wTxt(e,rest2[0].w)}`)}}
     else if(!rest2.length)toast('已記下，下次會依這個感覺調整重量')}
   else if(act==='addset'){const en=S.active.entries[+d.i],l=en.sets[en.sets.length-1]||{w:null,r:en.rx.lo};en.sets.push({w:l.w,r:l.r,done:false})}
   else if(act==='finish'){const a=S.active,left=a.entries.some(en=>en.sets.some(s=>!s.done));if(left&&!d.force){a.confirmEnd=true;render();return}finishWorkout();return}

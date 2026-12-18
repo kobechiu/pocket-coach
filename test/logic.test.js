@@ -80,7 +80,7 @@ test('rx：目標「肌力」的多關節動作，次數比「增肌」少', () 
   assert.ok(strRx.hi < muscleRx.hi, `預期肌力上限 ${strRx.hi} < 增肌上限 ${muscleRx.hi}`);
 });
 
-test('台大磅數機器：起始重量對齊 12.5 磅一格，文字顯示磅', () => {
+test('改用磅的機器：起始重量對齊 12.5 磅一格，文字顯示磅', () => {
   const lbPress = { ...press, inc: 12.5 / Logic.LB, lb: true };
   const res = Logic.suggest(lbPress, defaultRx, 'mid', null, 65);
   const lb = Math.round(res.w * Logic.LB * 2) / 2;
@@ -89,7 +89,7 @@ test('台大磅數機器：起始重量對齊 12.5 磅一格，文字顯示磅',
   assert.ok(!res.txt.includes('kg'));
 });
 
-test('台大磅數機器：上次用公斤記的重量會對齊到最接近的 12.5 磅', () => {
+test('改用磅的機器：上次用公斤記的重量會對齊到最接近的 12.5 磅', () => {
   const lbPress = { ...press, inc: 12.5 / Logic.LB, lb: true };
   const last = { t: Date.now(), sets: [{ w: 25, r: 10, f: 'ok' }, { w: 25, r: 10, f: 'ok' }] };
   const res = Logic.suggest(lbPress, defaultRx, 'mid', last, 65);
@@ -126,4 +126,31 @@ test('沒填性別和年齡（舊資料）時當作「不想回答」，不會�
 test('打折後也不會低於最小重量（槓鈴不低於 20 kg）', () => {
   const w = Logic.startW({ ...barbellBench, m: 'chest' }, 'low', 0, { sex: 'f', age: 'a65' });
   assert.strictEqual(w, 20);
+});
+
+// 台大機器的配重片數字（公斤），例如肩推機：上面五片每格 5，下面每格 7
+const stackPress = { ...press, m: 'shoulders', st: 15, stack: [5, 10, 15, 20, 25, 32, 39, 46, 53, 60, 67, 74, 81, 88, 95] };
+
+test('配重片：建議的重量一定是機器上有的數字', () => {
+  const last = { t: Date.now(), sets: [{ w: 28, r: 10, f: 'ok' }, { w: 28, r: 10, f: 'ok' }] };
+  const res = Logic.suggest(stackPress, defaultRx, 'mid', last, 65);
+  assert.ok(stackPress.stack.includes(res.w), `${res.w} 不在配重片上`);
+  assert.strictEqual(res.w, 25);   // 28 最接近 25
+});
+
+test('配重片：加重是跳到下一片（25 → 32），減重是上一片', () => {
+  const easy = { t: Date.now(), sets: [{ w: 25, r: 15, f: 'light' }, { w: 25, r: 15, f: 'light' }] };
+  const hard = { t: Date.now(), sets: [{ w: 25, r: 8, f: 'heavy' }, { w: 25, r: 8, f: 'heavy' }] };
+  assert.strictEqual(Logic.suggest(stackPress, defaultRx, 'mid', easy, 65).w, 32);
+  assert.strictEqual(Logic.suggest(stackPress, defaultRx, 'mid', hard, 65).w, 20);
+});
+
+test('配重片：最輕和最重的一格不會再往外跳', () => {
+  assert.strictEqual(Logic.stepW(stackPress, 5, -1), 5);
+  assert.strictEqual(Logic.stepW(stackPress, 95, 1), 95);
+});
+
+test('配重片：第一次的起始重量也對齊到機器上的數字', () => {
+  const w = Logic.startW(stackPress, 'mid', 0, { sex: 'f' });
+  assert.ok(stackPress.stack.includes(w), `${w} 不在配重片上`);
 });
