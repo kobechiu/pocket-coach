@@ -88,7 +88,8 @@ function applyLoc(){const ntu=loc()==='ntu';for(const e of EX){if(e.inc0==null)e
 const showW=(e,w)=>e.lb?String(Math.round(w*Logic.LB*2)/2):fmtW(w),wTxt=Logic.wTxt;
 const GOALS={muscle:'增肌',str:'力量',fat:'減脂',health:'健康'};
 const COUNT={30:4,45:5,60:6,75:7};
-const LV={low:'低',mid:'中',high:'高'};
+// 第一次做某個動作時，問使用者這個動作對他來說吃不吃力：吃力 → 起始重量輕一點（low）
+const LV={low:'吃力',mid:'普通',high:'輕鬆'};
 const EXP={none:'完全沒練過',lt6:'不到半年',gt6:'半年以上'};
 const SEXT={m:'男',f:'女',na:'不想回答'},AGET={a18:'18–29 歲',a30:'30–49 歲',a50:'50–64 歲',a65:'65 歲以上'};
 const FEEL={light:'太輕',ok:'剛好',heavy:'太重'},FEELD={light:1,ok:0,heavy:-1};
@@ -972,7 +973,7 @@ function unitBtn(e){return e.unit==='kg'&&e.eq.some(q=>q==='cable'||MACHINE.incl
 function eqChips(e,occ){return e.eq.length?e.eq.map(q=>`<span class="eq${(occ||[]).includes(q)?' busy':''}">${EQ[q]}</span>`).join(''):'<span class="eq">徒手</span>'}
 function rxText(e,r){const u=e.unit==='sec'?'秒':'下';return`<span class="num">${r.sets}</span> 組 × <span class="num">${r.lo}–${r.hi}</span> ${u} · 休息 <span class="num">${r.rest>=60?(r.rest/60)+'</span> 分':r.rest+'</span> 秒'}`}
 function lvlPicker(en,i,where){const e=BYID[en.id];if(!en.sg.first||e.unit==='bw'||e.unit==='sec')return'';if(where==='active'&&en.sets.some(s=>s.done))return'';
-  return`<div class="lvl"><span>這個動作的難度</span><div class="seg mini" role="group" aria-label="${esc(e.n)}的難度">${Object.entries(LV).map(([v,t])=>`<button type="button" data-act="lvl" data-i="${i}" data-where="${where}" data-v="${v}" aria-pressed="${en.lvl===v}">${t}</button>`).join('')}</div></div>`}
+  return`<div class="lvl"><span>這個動作對你來說</span><div class="seg mini" role="group" aria-label="${esc(e.n)}對你來說吃不吃力">${Object.entries(LV).map(([v,t])=>`<button type="button" data-act="lvl" data-i="${i}" data-where="${where}" data-v="${v}" aria-pressed="${en.lvl===v}">${t}</button>`).join('')}</div></div>`}
 
 function renderToday(){
   if(S.summary)return renderSummary();
