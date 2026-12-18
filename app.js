@@ -210,20 +210,8 @@ function phase(c){return c<.14?0:c<.47?ease((c-.14)/.33):c<.62?1:c<.95?1-ease((c
     el.firstElementChild.innerHTML=drawPose(lerpPose(ps[0],ps[1],t),e.m);el.lastElementChild.textContent=t<.5?'起始':'結束'}}
   setTimeout(loop,40)})();
 
-/* ───── 台大健身中心人數（收集程式 11/10–11/16 的實際資料） ───── */
-const NTU = {
-  best: 80,
-  max: 161,
-  pts: [
-    ['一',9.6,59],['一',10.4,46],['一',18.1,94],
-    ['二',1.7,0],['二',6.5,15],['二',10.2,47],['二',17.5,77],
-    ['三',7.5,20],['三',12.1,72],['三',20.6,36],
-    ['四',4.4,0],['四',9.3,126],['四',16,90],['四',23.9,3],
-    ['五',5.7,0],['五',9.8,47],['五',16.2,51],['五',23.1,3],
-    ['六',3.9,0],['六',7.5,0],['六',10.9,30],['六',18.1,18],
-    ['日',1,0],['日',9.3,40],['日',16,93]
-  ]
-};
+/* ───── 台大健身中心：最適與上限人數 ───── */
+const NTU = { best: 80, max: 161 };
 
 /* ───── 開放時間與「現在去，還是晚點去？」 ───── */
 
@@ -310,11 +298,14 @@ function goCard() {
       }
 
       if (next.length) {
-        const best = next.reduce((a, b) => (b.n < a.n ? b : a));
+        // 只推薦離關門還有 1 小時以上的時段，不然去了也練不完
+        const ok = next.filter(x => close - x.m >= 60);
+        const best = ok.length ? ok.reduce((a, b) => (b.n < a.n ? b : a)) : null;
         const n0 = Math.round(now);
 
         // 晚點去要少四分之一以上、而且至少少 10 人，才建議等
-        const later = best.n <= n0 * 0.75 && n0 - best.n >= 10;
+        const later = !!best && best.n <= n0 * 0.75 && n0 - best.n >= 10;
+        const left = close - t.min;
 
         const bars = [
           { label: '現在', t: '現在', n: n0, cls: later ? 'now' : 'now go' },
@@ -328,7 +319,8 @@ function goCard() {
           ? `<b>${clock(best.m)} 去，大約少 ${n0 - best.n} 人</b>
              <span>預估約 ${best.n} 人，比現在空很多</span>`
           : `<b>現在去就好</b>
-             <span>${next.every(x => x.n >= n0) ? '接下來只會越來越多人' : '接下來 3 小時人數差不多'}</span>`;
+             <span>${left < 120 ? `${clock(close)} 關門，現在去還有 ${left} 分鐘`
+               : next.every(x => x.n >= n0) ? '接下來只會越來越多人' : '接下來 3 小時人數差不多'}</span>`;
 
         const note = fresh
           ? `「現在」是即時人數；之後是同時段的歷史平均${ratio !== 1 ? '，並依今天的人數調整' : ''}。`
@@ -411,7 +403,7 @@ const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const maxLv=()=>P().exp==='none'?1:2;
 function lastTrained(){const t={};for(const h of S.history)for(const en of h.entries){const e=BYID[en.id];if(!e||!en.sets.length)continue;if(!t[e.m]||h.t>t[e.m])t[e.m]=h.t}return t}
 function recovery(){const t=lastTrained(),now=Date.now(),out={};for(const m of MUS_ORDER){if(!t[m]){out[m]={st:'ready',h:Infinity,txt:'還沒有紀錄'};continue}const h=(now-t[m])/36e5;out[m]={st:Logic.recoveryStatus(h),h,txt:h<24?Math.max(1,Math.round(h))+' 小時前練過':Math.floor(h/24)+' 天前練過'}}return out}
-function lastSets(id){let best=null;for(const h of S.history){const en=h.entries.find(x=>x.id===id&&x.sets.length);if(en&&(!best||h.t>best.t))best={t:h.t,sets:en.sets}}return best}
+function lastSets(id){let best=null;for(const h of S.history){if(h.sample)continue;const en=h.entries.find(x=>x.id===id&&x.sets.length);if(en&&(!best||h.t>best.t))best={t:h.t,sets:en.sets}}return best}
 function avail(e,occ){return e.eq.every(q=>S.gym[q]&&!(occ||[]).includes(q))}
 const minW = e => Logic.minW(e);
 const startW = (e, lvl) => Logic.startW(e, lvl, +(P().bw || 0), WHO());
@@ -457,8 +449,12 @@ function checkBackup(raw){let data;try{data=JSON.parse(raw)}catch(_){return{ok:f
   if(!Array.isArray(data.history))return{ok:false,err:'備份檔缺少訓練紀錄陣列（history）'}
   const bad=data.history.find(x=>!x||typeof x!=='object'||x.t==null||!Array.isArray(x.entries))
   if(bad)return{ok:false,err:'備份檔中有紀錄缺少時間（t）或動作明細（entries）'};return{ok:true,data}}
+// 匯入的紀錄補齊欄位：缺 sets 的動作略過，缺 ms 就從動作推回部位，避免紀錄頁當掉
+function fixRec(x){const entries=x.entries.filter(en=>en&&en.id&&Array.isArray(en.sets)).map(en=>({...en,sets:en.sets.filter(s=>s&&typeof s==='object')}));
+  const ms=Array.isArray(x.ms)&&x.ms.every(m=>MUS[m])?x.ms:[...new Set(entries.map(en=>BYID[en.id]&&BYID[en.id].m).filter(Boolean))];
+  return{...x,t:typeof x.t==='number'?x.t:Date.parse(x.t),ms,entries}}
 function applyImport(mode){if(!pendingImport||!Array.isArray(pendingImport.history))return
-  const incoming=pendingImport.history.filter(x=>x&&!x.sample),base=Array.isArray(S.history)?S.history.filter(x=>!x.sample):[]
+  const incoming=pendingImport.history.filter(x=>x&&!x.sample).map(fixRec).filter(x=>x.entries.length&&Number.isFinite(x.t)),base=Array.isArray(S.history)?S.history.filter(x=>!x.sample):[]
   if(mode==='replace'){S.history=incoming.slice().sort((a,b)=>b.t-a.t)}
   else{const seen=new Set(base.map(x=>x.id).filter(id=>id!=null)),out=base.slice()
     for(const item of incoming){if(item.id!=null&&seen.has(item.id))continue;out.push(item);if(item.id!=null)seen.add(item.id)}
@@ -492,6 +488,9 @@ function renderOnboarding(){const o=S.ob,step=o.step;
 
 /* ───── 台大健身中心即時人數 ───── */
 
+// 10 秒逾時；舊版 Safari（iOS 15）沒有 AbortSignal.timeout，就不設逾時
+const timeout = ms => AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined;
+
 const CROWD_URL =
   'https://raw.githubusercontent.com/kobechiu/gym-crowd/main/data/latest.json';
 
@@ -511,7 +510,7 @@ async function loadWeekly() {
   try {
     const res = await fetch(WEEKLY_URL, {
       cache: 'no-store',
-      signal: AbortSignal.timeout(10000)
+      signal: timeout(10000)
     });
 
     if (!res.ok) {
@@ -564,7 +563,7 @@ async function loadCrowd() {
   try {
     const res = await fetch(CROWD_URL, {
       cache: 'no-store',
-      signal: AbortSignal.timeout(10000)
+      signal: timeout(10000)
     });
 
     // 確認資料是否成功取得
@@ -910,7 +909,7 @@ function eqChips(e,occ){return e.eq.length?e.eq.map(q=>`<span class="eq${(occ||[
 function rxText(e,r){const u=e.unit==='sec'?'秒':'下';return`<span class="num">${r.sets}</span> 組 × <span class="num">${r.lo}–${r.hi}</span> ${u} · 休息 <span class="num">${r.rest>=60?(r.rest/60)+'</span> 分':r.rest+'</span> 秒'}`}
 function lvlPicker(en,i,where){const e=BYID[en.id];if(!en.sg.first||e.unit==='bw'||e.unit==='sec')return'';if(where==='active'&&en.sets.some(s=>s.done))return'';
   return`<div class="lvl"><span>這個動作的難度</span><div class="seg mini" role="group" aria-label="${esc(e.n)}的難度">${Object.entries(LV).map(([v,t])=>`<button type="button" data-act="lvl" data-i="${i}" data-where="${where}" data-v="${v}" aria-pressed="${en.lvl===v}">${t}</button>`).join('')}</div></div>`}
-function sampleNote(){return S.history.some(h=>h.sample)?`<div class="notice"><span>目前顯示 3 筆範例紀錄，讓恢復狀態和重量建議有東西可看。</span><button class="btn sm" type="button" data-act="clear-sample">清除範例</button></div>`:''}
+function sampleNote(){return S.history.some(h=>h.sample)?`<div class="notice"><span>目前顯示 3 筆範例紀錄，讓恢復狀態有東西可看；重量建議不會參考範例。</span><button class="btn sm" type="button" data-act="clear-sample">清除範例</button></div>`:''}
 
 function renderToday(){
   if(S.summary)return renderSummary();
@@ -965,7 +964,7 @@ function renderSummary(){const h=S.history.find(x=>x.id===S.summary);if(!h){S.su
 function renderLog(){const list=[...S.history].sort((a,b)=>b.t-a.t);const wd='日一二三四五六',fm={light:'輕',heavy:'重'};
   let h=sampleNote()+`<h2>訓練紀錄 · ${list.length} 次</h2>`;
   if(!list.length)h+=`<div class="panel"><p>還沒有紀錄。到「今天」產生課表，練完按「結束訓練」就會存在這裡。</p></div>`;
-  h+=`<div class="stack">`+list.map(x=>{const d=new Date(x.t);return`<article class="panel log-item"><div class="ex-head"><div><h3>${d.getMonth()+1}/${d.getDate()}（${wd[d.getDay()]}）</h3><div class="rx">${x.ms.map(m=>MUS[m]).join('、')} · ${GOALS[x.goal]||''}</div></div>${x.sample?'<span class="badge">範例</span>':''}</div>
+  h+=`<div class="stack">`+list.map(x=>{const d=new Date(x.t);return`<article class="panel log-item"><div class="ex-head"><div><h3>${d.getMonth()+1}/${d.getDate()}（${wd[d.getDay()]}）</h3><div class="rx">${x.ms.map(m=>MUS[m]).join('、')}${GOALS[x.goal]?' · '+GOALS[x.goal]:''}</div></div>${x.sample?'<span class="badge">範例</span>':''}</div>
     ${x.entries.map(en=>{const e=BYID[en.id];if(!e)return'';return`<div class="log-ex"><span>${esc(e.n)}</span><span>${en.sets.map(s=>(e.unit==='bw'||e.unit==='sec'?s.r+(e.unit==='sec'?'s':''):showW(e,s.w)+(e.lb?'磅':'')+'×'+s.r)+(fm[s.f]?'<small>·'+fm[s.f]+'</small>':'')).join(' ')}</span></div>`}).join('')}</article>`}).join('')+`</div>`;
   if(list.length)h+=`<p class="small muted" style="margin-top:8px">「·輕」「·重」是你當組回報的感覺，會影響下次的重量建議。</p>`;
   V.innerHTML=h}
