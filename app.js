@@ -504,7 +504,7 @@ function mascot(mood,size){const x=60,y=66,E=(a,b)=>`<path class="mi" d="${a}" s
   const dumb=(x1,x2,yy)=>`<rect class="md" x="${x1}" y="${yy-2}" width="${x2-x1}" height="4" rx="2"/><rect class="md" x="${x1-4}" y="${yy-8}" width="7" height="16" rx="2"/><rect class="md" x="${x2-3}" y="${yy-8}" width="7" height="16" rx="2"/>`;
   const paw=(cx,cy,r)=>`<circle class="mb" cx="${cx}" cy="${cy}" r="${r||6}"/>`;
   const smile=`<path class="mm" d="M${x-7} ${y+5}q7 11 14 0z"/>`;
-  const heart=cx=>`<path class="mh" d="M${cx} ${y+4}l-6.5-6.5a3.6 3.6 0 0 1 6.5-4.6a3.6 3.6 0 0 1 6.5 4.6z"/>`;
+  const heart=cx=>`<path class="mh" d="M${cx} ${y+6}l-8.5-8.5a4.7 4.7 0 0 1 8.5-6a4.7 4.7 0 0 1 8.5 6z"/>`;
   let f=`<ellipse class="mk" cx="${x-20}" cy="${y+7}" rx="8.5" ry="5.5"/><ellipse class="mk" cx="${x+20}" cy="${y+7}" rx="8.5" ry="5.5"/>`,arms;
   if(mood==='happy'||mood==='hi')f+=E(`M${x-16} ${y-1}q5-7 10 0M${x+6} ${y-1}q5-7 10 0`,3)+smile;
   else if(mood==='go'||mood==='flex')f+=E(`M${x-18} ${y-11}l9 3M${x+18} ${y-11}l-9 3`+(mood==='go'?`M${x-6} ${y+8}h12`:''),2.6)+`<g class="m-blink"><circle class="me" cx="${x-11}" cy="${y-1}" r="3.6"/><circle class="me" cx="${x+11}" cy="${y-1}" r="3.6"/></g>`+(mood==='flex'?smile:'');
@@ -1134,8 +1134,10 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
     else{const a=S.active,old=a.entries[i];a.occ=[...new Set(occ)];const ne=mkEntry(e);if(old.sets.some(s=>s.done)){old.sets=old.sets.filter(s=>s.done);a.entries.splice(i+1,0,ne)}else a.entries[i]=ne}
     closeSheet();toast('換成 '+e.n);save();render();return}
   else if(act==='unocc'){S.active.occ=S.active.occ.filter(q=>q!==d.q)}
-  else if(act==='bump'){const s=S.active.entries[+d.i].sets[+d.j],e=BYID[S.active.entries[+d.i].id];
-    if(d.f==='w'){if(e.stack)s.w=stepN(e,s.w||e.stack[0],+d.d);else{const stp=e.lb?e.inc:e.unit==='each'?1:(e.inc>=5?5:2.5);s.w=Math.max(0,+((s.w||0)+stp*(+d.d)).toFixed(2))}}else s.r=Math.max(0,(+s.r||0)+(+d.d)*(e.unit==='sec'?5:1))}
+  else if(act==='bump'){const en=S.active.entries[+d.i],s=en.sets[+d.j],e=BYID[en.id],k=d.f==='w'?'w':'r',old=s[k];
+    // 後面還沒做、而且和這組原本一樣的組，跟著改，不用每組都調一次
+    const follow=en.sets.slice(+d.j+1).filter(q=>!q.done&&q[k]==old);
+    if(d.f==='w'){if(e.stack)s.w=stepN(e,s.w||e.stack[0],+d.d);else{const stp=e.lb?e.inc:e.unit==='each'?1:(e.inc>=5?5:2.5);s.w=Math.max(0,+((s.w||0)+stp*(+d.d)).toFixed(2))}}else s.r=Math.max(0,(+s.r||0)+(+d.d)*(e.unit==='sec'?5:1));for(const q of follow)q[k]=s[k]}
   else if(act==='tick'){const en=S.active.entries[+d.i],s=en.sets[+d.j],e=BYID[en.id];
     if(!s.done&&e.unit!=='bw'&&e.unit!=='sec'&&(s.w==null||s.w==='')){toast('先填這組的重量');const inp=document.getElementById(`w-${d.i}-${d.j}`);inp&&inp.focus();return}
     s.done=!s.done;if(s.done){const next=en.sets[+d.j+1];if(next&&!next.done&&(next.w==null||next.w===''))next.w=s.w;const allDone=S.active.entries.every(x=>x.sets.every(q=>q.done));if(!allDone)startRest(en.rx.rest);else{stopRest();toast('全部完成，可以結束訓練了')}}}
@@ -1166,7 +1168,9 @@ document.addEventListener('change',ev=>{const t=ev.target;if(t&&t.id==='backup-f
     importErr='';importMsg='';pendingImport=res.data;renderMe()}
   rd.onerror=()=>{pendingImport=null;importMsg='';importErr='讀取檔案失敗，請重新選擇備份檔';renderMe()}
   rd.readAsText(file,'utf-8');return}
-  if(!t.dataset||!t.dataset.f||!S.active)return;const s=S.active.entries[+t.dataset.i].sets[+t.dataset.j];const v=t.value===''?null:+t.value;if(t.dataset.f==='w'){const e=BYID[S.active.entries[+t.dataset.i].id];s.w=v!=null&&e.lb?+(v/Logic.LB).toFixed(3):v}else s.r=v==null?0:Math.round(v);save()});
+  if(!t.dataset||!t.dataset.f||!S.active)return;const en=S.active.entries[+t.dataset.i],j=+t.dataset.j,s=en.sets[j],k=t.dataset.f==='w'?'w':'r',old=s[k];const v=t.value===''?null:+t.value;if(t.dataset.f==='w'){const e=BYID[en.id];s.w=v!=null&&e.lb?+(v/Logic.LB).toFixed(3):v}else s.r=v==null?0:Math.round(v);
+  // 後面還沒做、和這組原本一樣的組跟著改；直接改輸入框的值，不重畫，才不會打斷正在輸入的下一格
+  en.sets.forEach((q,n)=>{if(n>j&&!q.done&&q[k]==old&&old!=null){q[k]=s[k];const box=document.querySelector(`input[data-i="${t.dataset.i}"][data-j="${n}"][data-f="${t.dataset.f}"]`);if(box&&box!==document.activeElement)box.value=t.value}});save()});
 document.getElementById('sheet').addEventListener('click',ev=>{if(ev.target.id==='sheet')closeSheet()});
 document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&sheetCtx)closeSheet()});
 setInterval(()=>{const m=document.getElementById('mins');if(m&&S.active)m.textContent=Math.max(0,Math.round((Date.now()-S.active.start)/6e4))},20000);

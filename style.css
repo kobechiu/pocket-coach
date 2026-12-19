@@ -52,12 +52,12 @@ h2.h-main{font-size:24px;font-weight:900;letter-spacing:.02em;color:var(--ink);m
 .ms .ms-drop{animation:ms-drop 2.2s ease-in infinite}
 .ms .m-flex{transform-box:view-box;transform-origin:28px 80px;animation:ms-flex 1.2s ease-in-out infinite}
 .ms .m-flex2{transform-origin:92px 80px;animation-name:ms-flex2}
-.ms .m-love .mh{transform-box:fill-box;transform-origin:center;animation:ms-love .9s ease-in-out infinite}
+.ms .m-love .mh{transform-box:fill-box;transform-origin:center;animation:ms-love 1.1s ease-in-out infinite}
 @keyframes ms-lift{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
 @keyframes ms-drop{0%{transform:translateY(-3px);opacity:0}20%{opacity:1}100%{transform:translateY(14px);opacity:0}}
 @keyframes ms-flex{0%,100%{transform:rotate(0)}50%{transform:rotate(-8deg)}}
 @keyframes ms-flex2{0%,100%{transform:rotate(0)}50%{transform:rotate(8deg)}}
-@keyframes ms-love{0%,100%{transform:scale(1)}50%{transform:scale(1.25)}}
+@keyframes ms-love{0%,60%,100%{transform:scale(1)}12%{transform:scale(1.4)}24%{transform:scale(1.05)}36%{transform:scale(1.32)}}
 @keyframes ms-breath{0%,100%{transform:scale(1,1)}50%{transform:scale(1.025,.97)}}
 @keyframes ms-blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
 @keyframes ms-wave{0%,100%{transform:rotate(-10deg)}50%{transform:rotate(14deg)}}
