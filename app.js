@@ -422,20 +422,24 @@ const stepN=(e,w,n)=>{for(let k=0;k<Math.abs(n);k++)w=Logic.stepW(e,w,Math.sign(
 const startW = (e, lvl) => Logic.startW(e, lvl, +(P().bw || 0), WHO());
 const rx = e => Logic.rx(e, P());
 function suggest(e,r,lvl){ return Logic.suggest(e, r, lvl, lastSets(e.id), +(P().bw || 0), WHO()); }
-function mkEntry(e,lvl){lvl=lvl||P().strength||'mid';const r=rx(e),sg=suggest(e,r,lvl);return{id:e.id,rx:r,sg,lvl,sets:Array.from({length:r.sets},()=>({w:sg.w,r:sg.reps,done:false}))}}
-function score(e,ctx){let s=0;if(ctx.first&&e.comp)s+=4;if(!ctx.first&&!e.comp)s+=1;if(!ctx.pats.has(e.pat))s+=2;if(lastSets(e.id))s+=1.5;if(P().exp==='none'&&e.eq.some(q=>MACHINE.includes(q)))s+=2.5;return s}
+// extra：課表找不到不同模式的動作時，主要動作多做的組數（最多 5 組）
+function mkEntry(e,lvl,extra){lvl=lvl||P().strength||'mid';let r=rx(e);if(extra)r={...r,sets:Math.min(5,r.sets+extra)};const sg=suggest(e,r,lvl);return{id:e.id,rx:r,sg,lvl,extra:extra||0,sets:Array.from({length:r.sets},()=>({w:sg.w,r:sg.reps,done:false}))}}
+// 大肌群的第二個動作也偏好多關節（例如背：引體向上之後排划船，不是直臂下壓）
+function score(e,ctx){let s=0;if(ctx.first&&e.comp)s+=4;if(ctx.second&&e.comp)s+=1.5;if(!ctx.first&&!e.comp)s+=1;if(!ctx.pats.has(e.pat))s+=2;if(lastSets(e.id))s+=1.5;if(P().exp==='none'&&e.eq.some(q=>MACHINE.includes(q)))s+=2.5;return s}
 function makePlan(ms){
   const n=COUNT[S.time]||5,order=[...ms].sort((a,b)=>(BIG.includes(b)-BIG.includes(a))||MUS_ORDER.indexOf(a)-MUS_ORDER.indexOf(b));
   const alloc=Object.fromEntries(order.map(m=>[m,0]));let left=n;
   for(const m of order){if(left<=0)break;alloc[m]++;left--}
   let guard=0;while(left>0&&guard++<20){for(const m of order){if(left<=0)break;const cap=BIG.includes(m)?3:2;if(alloc[m]<cap&&(BIG.includes(m)||guard>1)){alloc[m]++;left--}}}
-  const used=new Set(),items=[],short=[];
-  for(const m of order){const pats=new Set();for(let k=0;k<alloc[m];k++){
-    const c=EX.filter(e=>e.m===m&&!used.has(e.id)&&avail(e)&&e.lv<=maxLv());
-    if(!c.length){short.push(MUS[m]);break}
-    c.sort((a,b)=>score(b,{first:k===0,pats})-score(a,{first:k===0,pats}));const e=c[0];used.add(e.id);pats.add(e.pat);items.push(e)}}
+  const used=new Set(),items=[],short=[],extra={};
+  for(const m of order){const pats=new Set(),one=new Set(EX.filter(e=>e.m===m).map(e=>e.pat)).size===1;let main=null;for(let k=0;k<alloc[m];k++){
+    let c=EX.filter(e=>e.m===m&&!used.has(e.id)&&avail(e)&&e.lv<=maxLv());
+    if(!c.length){if(!main)short.push(MUS[m]);break}
+    // 同一部位不排相同模式的動作（例如槓鈴臥推＋啞鈴臥推）；二頭、小腿只有一種模式，可以排不同器材的
+    if(k>0&&!one){c=c.filter(e=>!pats.has(e.pat));if(!c.length){extra[main.id]=(extra[main.id]||0)+1;continue}}
+    const ctx={first:!main,second:!!main&&pats.size===1&&BIG.includes(m),pats};c.sort((a,b)=>score(b,ctx)-score(a,ctx));const e=c[0];used.add(e.id);pats.add(e.pat);items.push(e);if(!main)main=e}}
   items.sort((a,b)=>(b.comp-a.comp)||((a.m==='core')-(b.m==='core'))||order.indexOf(a.m)-order.indexOf(b.m));
-  return{items:items.map(e=>mkEntry(e)),short:[...new Set(short)]}}
+  return{items:items.map(e=>mkEntry(e,null,extra[e.id])),short:[...new Set(short)]}}
 function alts(e,occ,inPlan){
   return EX.filter(x=>x.id!==e.id&&x.m===e.m&&!inPlan.includes(x.id)&&avail(x,occ)&&x.lv<=maxLv())
     .map(x=>({x,s:(x.pat===e.pat?3:0)+(x.comp===e.comp?1:0)+x.s.filter(q=>e.s.includes(q)).length*.5+(lastSets(x.id)?.5:0)+(P().exp==='none'&&x.eq.some(q=>MACHINE.includes(q))?.8:0)}))
@@ -1130,8 +1134,8 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
     for(const en of [...(S.draft?S.draft.items:[]),...(S.active?S.active.entries:[])])if(en.id===e.id){const old=en.sg.w;en.sg=suggest(e,en.rx,en.lvl);for(const s of en.sets)if(!s.done&&s.w!=null)s.w=s.w===old?en.sg.w:Logic.snapW(e,s.w)}
     toast(e.n+' 改用'+(e.lb?'磅':'公斤'))}
   else if(act==='pick'){const {where,i,occ}=sheetCtx,e=BYID[d.id];
-    if(where==='draft'){S.draft.items[i]=mkEntry(e)}
-    else{const a=S.active,old=a.entries[i];a.occ=[...new Set(occ)];const ne=mkEntry(e);if(old.sets.some(s=>s.done)){old.sets=old.sets.filter(s=>s.done);a.entries.splice(i+1,0,ne)}else a.entries[i]=ne}
+    if(where==='draft'){S.draft.items[i]=mkEntry(e,null,S.draft.items[i].extra)}
+    else{const a=S.active,old=a.entries[i];a.occ=[...new Set(occ)];const ne=mkEntry(e,null,old.extra);if(old.sets.some(s=>s.done)){old.sets=old.sets.filter(s=>s.done);a.entries.splice(i+1,0,ne)}else a.entries[i]=ne}
     closeSheet();toast('換成 '+e.n);save();render();return}
   else if(act==='unocc'){S.active.occ=S.active.occ.filter(q=>q!==d.q)}
   else if(act==='bump'){const en=S.active.entries[+d.i],s=en.sets[+d.j],e=BYID[en.id],k=d.f==='w'?'w':'r',old=s[k];
