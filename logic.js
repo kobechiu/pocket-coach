@@ -76,7 +76,7 @@
     const cls = d > 0 ? 'up' : 'down', feel = d > 0 ? '太輕' : '太重', n = +s.r || r.lo;
     if (e.unit === 'bw' || e.unit === 'sec') {
       const sec = e.unit === 'sec', reps = Math.max(sec ? 5 : 1, n + d * (sec ? 5 : 2));
-      return { w: 0, reps, cls, txt: `剛才那組${feel}，接下來改成 ${reps} ${sec ? '秒' : '下'}。` };
+      return { w: 0, reps, cls, why: `剛才那組${feel}`, txt: `剛才那組${feel}，接下來改成 ${reps} ${sec ? '秒' : '下'}。` };
     }
     const w0 = +s.w || minW(e);
     let w = stepW(e, w0, d);
@@ -88,19 +88,20 @@
         : reps < n ? `已經是最輕的 ${wTxt(e, w0)}，接下來改做 ${reps} 下；還是太重就換一個動作。`
         : `已經是最輕的 ${wTxt(e, w0)}，建議換一個比較輕鬆的動作。` };
     }
-    return { w, reps: null, cls, txt: `剛才那組${feel}，接下來改成 ${wTxt(e, w)}。` };
+    return { w, reps: null, cls, why: `剛才那組${feel}`, txt: `剛才那組${feel}，接下來改成 ${wTxt(e, w)}。` };
   }
 
+  // txt 是完整的一句話（含重量）；why 是短的理由，給已經用大字顯示重量的動作卡片用
   function suggest(e, r, lvl, last, bodyWeight, who) {
     const u = e.unit === 'sec' ? '秒' : '下';
     const bw = e.unit === 'bw' || e.unit === 'sec';
     if (!last) {
-      if (bw) return { w: 0, reps: r.lo, cls: '', first: true, txt: `第一次做：先做 ${r.lo} ${u}，動作穩定最重要。` };
-      if (e.custom) return { w: null, reps: r.lo, cls: '', first: true, txt: '第一次記錄：先填你用的重量，之後會依每組的感覺建議。' };
+      if (bw) return { w: 0, reps: r.lo, cls: '', first: true, why: '第一次做，動作穩定最重要', txt: `第一次做：先做 ${r.lo} ${u}，動作穩定最重要。` };
+      if (e.custom) return { w: null, reps: r.lo, cls: '', first: true, why: '第一次記錄，先填你用的重量', txt: '第一次記錄：先填你用的重量，之後會依每組的感覺建議。' };
       const w = startW(e, lvl, bodyWeight, who);
       const p = who || {};
       const by = [p.sex === 'm' || p.sex === 'f' ? '性別' : '', AGEM[p.age] ? '年齡' : ''].filter(Boolean).join('、');
-      return { w, reps: r.lo, cls: '', first: true, txt: `第一次做：依你覺得「${LV[lvl]}」${by ? '和你的' + by : ''}估算，建議從 ${wTxt(e, w)} 開始。每組做完告訴我們感覺，會自動調整。` };
+      return { w, reps: r.lo, cls: '', first: true, why: '第一次做的估計值，每組會依感覺調整', txt: `第一次做：依你覺得「${LV[lvl]}」${by ? '和你的' + by : ''}估算，建議從 ${wTxt(e, w)} 開始。每組做完告訴我們感覺，會自動調整。` };
     }
     const top = Math.max(...last.sets.map(s => s.r));
     const w0 = Math.max(...last.sets.map(s => s.w || 0));
@@ -111,8 +112,8 @@
     const allTop = last.sets.length >= 2 && last.sets.every(s => s.r >= r.hi);
 
     if (bw) {
-      if (heavy > fs.length / 2) return { w: 0, reps: Math.max(r.lo - 2, 3), cls: 'down', txt: `上次覺得太吃力，這次先做 ${Math.max(r.lo - 2, 3)} ${u}。` };
-      return { w: 0, reps: Math.min(top + 1, r.hi + 5), cls: allTop || light ? 'up' : '', txt: `上次最多 ${top} ${u}，這次試著多 1 ${u}。` };
+      if (heavy > fs.length / 2) return { w: 0, reps: Math.max(r.lo - 2, 3), cls: 'down', why: '上次覺得太吃力', txt: `上次覺得太吃力，這次先做 ${Math.max(r.lo - 2, 3)} ${u}。` };
+      return { w: 0, reps: Math.min(top + 1, r.hi + 5), cls: allTop || light ? 'up' : '', why: `上次最多 ${top} ${u}`, txt: `上次最多 ${top} ${u}，這次試著多 1 ${u}。` };
     }
     if (heavy) {
       const hw = Math.min(...last.sets.filter(s => s.f === 'heavy').map(s => s.w || 0));   // 覺得太重的重量裡最輕的
@@ -123,16 +124,16 @@
         const nw = later.length ? snapW(e, Math.max(...later.map(s => s.w))) : stepW(e, snapW(e, hw), -1);
         if (nw >= hw) {
           const reps = Math.max(3, r.lo - 2);
-          return { w: nw, reps, cls: 'down', txt: `上次覺得太重，但 ${wTxt(e, nw)} 已經是最輕的，這次先做 ${reps} 下；還是太重就換一個動作。` };
+          return { w: nw, reps, cls: 'down', why: '上次太重，但這已經是最輕的；還是太重就換一個', txt: `上次覺得太重，但 ${wTxt(e, nw)} 已經是最輕的，這次先做 ${reps} 下；還是太重就換一個動作。` };
         }
-        return { w: nw, reps: r.lo, cls: 'down', txt: `上次 ${wTxt(e, hw)} 覺得太重，這次用 ${wTxt(e, nw)}，先把動作做穩。` };
+        return { w: nw, reps: r.lo, cls: 'down', why: `上次 ${wTxt(e, hw)} 覺得太重`, txt: `上次 ${wTxt(e, hw)} 覺得太重，這次用 ${wTxt(e, nw)}，先把動作做穩。` };
       }
     }
     if (allTop || (fs.length && light > fs.length / 2)) {
       const nw = stepW(e, w, 1);
-      return { w: nw, reps: r.lo, cls: 'up', txt: `上次${allTop ? `每組都做到 ${r.hi} 下` : '多數組覺得太輕'}，加到 ${wTxt(e, nw)}。` };
+      return { w: nw, reps: r.lo, cls: 'up', why: allTop ? `上次每組都做到 ${r.hi} 下` : '上次覺得太輕', txt: `上次${allTop ? `每組都做到 ${r.hi} 下` : '多數組覺得太輕'}，加到 ${wTxt(e, nw)}。` };
     }
-    return { w, reps: Math.min(r.hi, top), cls: '', txt: `維持 ${wTxt(e, w)}，每組試著比上次多做 1 下（上次最多 ${top} 下）。` };
+    return { w, reps: Math.min(r.hi, top), cls: '', why: `上次最多 ${top} 下，這次試著多 1 下`, txt: `維持 ${wTxt(e, w)}，每組試著比上次多做 1 下（上次最多 ${top} 下）。` };
   }
 
   function recoveryStatus(hoursAgo) {

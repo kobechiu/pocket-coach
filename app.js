@@ -989,11 +989,18 @@ function removeEntry(where,i,keep){const draft=where==='draft',list=draft?S.draf
 let delArm=-1;   // 訓練中要刪掉已記錄的動作時，先問一次
 function delBtn(e,i,where){return`<button type="button" class="x-del" data-act="del" data-i="${i}" data-where="${where}" aria-label="刪除 ${esc(e.n)}">✕</button>`}
 // 只有機器和纜繩會遇到磅／公斤不一樣，槓鈴、啞鈴不顯示
-function unitBtn(e){return e.unit==='kg'&&(e.custom||e.eq.some(q=>q==='cable'||MACHINE.includes(q)))?`<button class="btn sm" type="button" data-act="unit" data-id="${e.id}">改用${e.lb?'公斤':'磅'}</button>`:''}
+function unitBtn(e){return e.unit==='kg'&&(e.custom||e.eq.some(q=>q==='cable'||MACHINE.includes(q)))?`<button class="btn link" type="button" data-act="unit" data-id="${e.id}">改用${e.lb?'公斤':'磅'}</button>`:''}
+const videoLink=e=>`<a class="btn link" href="https://www.youtube.com/results?search_query=${encodeURIComponent(e.n+' '+e.en)}" target="_blank" rel="noopener">教學影片 ↗</a>`;
 function eqChips(e,occ){return e.eq.length?e.eq.map(q=>`<span class="eq${(occ||[]).includes(q)?' busy':''}">${EQ[q]}</span>`).join(''):`<span class="eq">${e.custom?'自己新增':'徒手'}</span>`}
-function rxText(e,r){const u=e.unit==='sec'?'秒':'下';return`<span class="num">${r.sets}</span> 組 × <span class="num">${r.lo}–${r.hi}</span> ${u} · 休息 <span class="num">${r.rest>=60?(r.rest/60)+'</span> 分':r.rest+'</span> 秒'}`}
+// 動作卡片最重要的一排數字：建議重量（最大）、組數、次數、休息；下面一行短的理由
+function rxBox(e,en){const r=en.rx,n=en.note||en.sg,bw=isBwE(e),next=en.sets.find(s=>!s.done)||{},w=en.note?next.w:en.sg.w,u=e.unit==='sec'?'秒':'下';
+  const big=bw?`${en.note?next.r:en.sg.reps}<small>${u}</small>`:w==null||w===''?'<span class="self">自己填</span>':`${showW(e,w)}<small>${e.lb?'磅':'kg'}</small>`;
+  const cell=(v,t,c)=>`<div${c?` class="${c}"`:''}><b>${v}</b><span>${t}</span></div>`;
+  return`<div class="rxs">${cell((n.cls?`<i>${n.cls==='up'?'↑':'↓'}</i>`:'')+big,bw?'這次先做':e.unit==='each'?'建議重量（每手）':'建議重量','main '+(n.cls||''))}${cell(r.sets,'組')}${cell(r.lo+'–'+r.hi,u)}${cell(Math.floor(r.rest/60)+':'+String(r.rest%60).padStart(2,'0'),'休息')}<p>${esc(n.why||n.txt)}</p></div>`}
+// 器材：動作名稱已經看得出來（例如坐姿胸推機、機械式肩推）就不重複寫
+function eqLine(e){const t=e.custom?`自己新增 · 練${MUS[e.m]}`:e.eq.length?e.eq.map(q=>EQ[q]).join('＋'):'徒手';return e.n.includes(t.replace(/機$/,''))?'':`<div class="rx">${t}</div>`}
 function lvlPicker(en,i,where){const e=BYID[en.id];if(!en.sg.first||e.custom||e.unit==='bw'||e.unit==='sec')return'';if(where==='active'&&en.sets.some(s=>s.done))return'';
-  return`<div class="lvl"><span>這個動作對你來說</span><div class="seg mini" role="group" aria-label="${esc(e.n)}對你來說吃不吃力">${Object.entries(LV).map(([v,t])=>`<button type="button" data-act="lvl" data-i="${i}" data-where="${where}" data-v="${v}" aria-pressed="${en.lvl===v}">${t}</button>`).join('')}</div></div>`}
+  return`<div class="lvl"><span>對你來說</span><div class="seg mini" role="group" aria-label="${esc(e.n)}對你來說吃不吃力">${Object.entries(LV).map(([v,t])=>`<button type="button" data-act="lvl" data-i="${i}" data-where="${where}" data-v="${v}" aria-pressed="${en.lvl===v}">${t}</button>`).join('')}</div></div>`}
 
 function renderToday(){
   if(S.summary)return renderSummary();
@@ -1014,9 +1021,9 @@ function renderToday(){
    <div class="panel free"><div><b>已經知道要練什麼？</b><span class="small muted">不用建議，自己一個個挑動作，直接記錄。</span></div><button class="btn" type="button" data-act="free">自己挑動作</button></div>`;
   if(S.draft){const d=S.draft;
     h+=`<h2 id="draftHead">課表預覽 · ${d.items.length} 個動作 · ${GOALS[p.goal]}</h2><div class="stack">`+(d.short.length?`<div class="notice">這間健身房的器材不夠排 ${d.short.join('、')} 的動作，可以到「設定」調整器材。</div>`:'')+
-    d.items.map((en,i)=>{const e=BYID[en.id];return`<article class="ex">${figure(e)}<div class="ex-head"><div><h3>${esc(e.n)}</h3><div class="rx">練${MUS[e.m]} · ${rxText(e,en.rx)}</div></div><span class="badge">${e.eq.some(q=>MACHINE.includes(q))?'器械':e.eq.length?'自由重量':e.custom?'自己新增':'徒手'}</span>${delBtn(e,i,'draft')}</div>
-      ${lvlPicker(en,i,'draft')}<div class="sugg${en.sg.cls?' '+en.sg.cls:''}">${esc(en.sg.txt)}</div><div class="eqs">${eqChips(e)}</div>
-      <div class="ex-actions"><button class="btn sm" type="button" data-act="swap" data-i="${i}" data-where="draft">換一個</button>${unitBtn(e)}<a class="btn sm" href="https://www.youtube.com/results?search_query=${encodeURIComponent(e.n+' '+e.en)}" target="_blank" rel="noopener">教學影片 ↗</a></div></article>`}).join('')+
+    d.items.map((en,i)=>{const e=BYID[en.id];return`<article class="ex"><div class="ex-head"><div><h3>${esc(e.n)}</h3>${eqLine(e)}</div>${delBtn(e,i,'draft')}</div>
+      ${figure(e)}${rxBox(e,en)}${lvlPicker(en,i,'draft')}
+      <div class="ex-actions"><button class="btn sm" type="button" data-act="swap" data-i="${i}" data-where="draft">換一個</button></div><div class="ex-more">${unitBtn(e)}${videoLink(e)}</div></article>`}).join('')+
     `<button class="btn" type="button" data-act="add-open" data-where="draft">＋ 加一個動作</button><button class="btn primary" type="button" data-act="start">開始訓練</button><p class="small muted">示意圖是簡化的線條圖，只表示起始與結束姿勢，正式版可換成實拍照片。</p></div>`}
   V.innerHTML=h}
 
@@ -1026,18 +1033,17 @@ function renderWorkout(){
     ${a.occ.length?`<div class="small"><span class="muted">有人在用：</span><span class="occ" style="display:inline-flex">${a.occ.map(q=>`<button type="button" data-act="unocc" data-q="${q}" aria-pressed="true" aria-label="取消標記 ${EQ[q]}">${EQ[q]} ✕</button>`).join('')}</span></div>`:''}</div><div class="stack" style="margin-top:12px">`;
   if(!a.entries.length)h+=`${say('tired',fun(FUN.empty,'w'))}<div class="notice">按「＋ 加一個動作」挑今天要做的，重量會帶入你上次的紀錄。</div>`;
   h+=a.entries.map((en,i)=>{const e=BYID[en.id],allDone=en.sets.length&&en.sets.every(s=>s.done),busy=e.eq.some(q=>a.occ.includes(q));
-    return`<article class="ex${allDone?' done':''}" id="ex-${i}"><div class="ex-head"><div><h3>${esc(e.n)}</h3><div class="rx">練${MUS[e.m]} · ${rxText(e,en.rx)}</div></div><span class="badge">${allDone?'完成':en.sets.filter(s=>s.done).length+'/'+en.sets.length}</span>${delBtn(e,i,'active')}</div>
+    return`<article class="ex${allDone?' done':''}" id="ex-${i}"><div class="ex-head"><div><h3>${esc(e.n)}</h3>${eqLine(e)}</div><span class="badge">${allDone?'完成':en.sets.filter(s=>s.done).length+'/'+en.sets.length}</span>${delBtn(e,i,'active')}</div>
       ${delArm===i?`<div class="confirm"><span>這個動作已經記錄 ${en.sets.filter(s=>s.done).length} 組，刪掉就不會存進紀錄。</span><button class="btn sm" type="button" data-act="del" data-i="${i}" data-where="active" data-force="1">刪除</button><button class="btn sm ghost" type="button" data-act="del-cancel">不要</button></div>`:''}
-      ${allDone?'':figure(e)}${lvlPicker(en,i,'active')}<div class="sugg${(en.note||en.sg).cls?' '+(en.note||en.sg).cls:''}">${esc((en.note||en.sg).txt)}</div>
+      ${allDone?'':figure(e)+(e.cue?`<p class="cue">${esc(e.cue)}</p>`:'')+rxBox(e,en)+lvlPicker(en,i,'active')}
       ${busy&&!allDone?`<div class="notice">這個動作用的器材被標記為有人在用。</div>`:''}
       <div class="sets">${en.sets.map((s,j)=>setRow(e,en,i,j,s)).join('')}</div>
-      ${e.cue?`<div class="cue">${esc(e.cue)}</div>`:''}<div class="eqs">${eqChips(e,a.occ)}</div>
-      <div class="ex-actions"><button class="btn sm" type="button" data-act="addset" data-i="${i}">＋ 加一組</button><button class="btn sm" type="button" data-act="swap" data-i="${i}" data-where="active">有人在用，換一個</button>${unitBtn(e)}<a class="btn sm" href="https://www.youtube.com/results?search_query=${encodeURIComponent(e.n+' '+e.en)}" target="_blank" rel="noopener">教學影片 ↗</a></div></article>`}).join('');
+      <div class="ex-actions"><button class="btn sm" type="button" data-act="addset" data-i="${i}">＋ 加一組</button><button class="btn sm" type="button" data-act="swap" data-i="${i}" data-where="active">有人在用，換一個</button></div><div class="ex-more">${unitBtn(e)}${videoLink(e)}</div></article>`}).join('');
   const left=total-doneSets;
   h+=`<button class="btn" type="button" data-act="add-open" data-where="active">＋ 加一個動作</button></div><div class="stack" style="margin-top:16px">${a.confirmEnd?`<div class="confirm"><span>還有 ${left} 組沒打勾，沒打勾的組不會存進紀錄。</span><button class="btn sm" type="button" data-act="finish" data-force="1">仍要結束</button><button class="btn sm ghost" type="button" data-act="cancel-end">繼續練</button></div>`:`<button class="btn primary" type="button" data-act="finish">結束訓練</button>`}
    ${a.confirmQuit?`<div class="confirm"><span>放棄這次訓練？已記錄的組數也會刪除。</span><button class="btn sm" type="button" data-act="quit" data-force="1">放棄</button><button class="btn sm ghost" type="button" data-act="cancel-quit">不要</button></div>`:`<button class="btn link" type="button" data-act="quit">放棄這次訓練</button>`}</div>`;
   V.innerHTML=h}
-function setRow(e,en,i,j,s){const isBw=e.unit==='bw'||e.unit==='sec',ru=e.unit==='sec'?'秒':'下',wu=e.lb?'磅':e.unit==='each'?'kg／每手':'kg';
+function setRow(e,en,i,j,s){const isBw=e.unit==='bw'||e.unit==='sec',ru=e.unit==='sec'?'秒':'下',wu=e.lb?'磅':'kg';
   const w=isBw?`<div class="step bw">自身體重</div>`:`<div class="step"><button type="button" data-act="bump" data-i="${i}" data-j="${j}" data-f="w" data-d="-1" aria-label="減重量">−</button><label><input id="w-${i}-${j}" inputmode="decimal" type="number" step="0.5" min="0" data-i="${i}" data-j="${j}" data-f="w" value="${s.w==null?'':showW(e,s.w)}" placeholder="?" aria-label="第 ${j+1} 組重量"><small>${wu}</small></label><button type="button" data-act="bump" data-i="${i}" data-j="${j}" data-f="w" data-d="1" aria-label="加重量">＋</button></div>`;
   let row=`<div class="set${s.done?' isdone':''}"><span class="idx">${j+1}</span>${w}<div class="step"><button type="button" data-act="bump" data-i="${i}" data-j="${j}" data-f="r" data-d="-1" aria-label="減次數">−</button><label><input id="r-${i}-${j}" inputmode="numeric" type="number" min="0" data-i="${i}" data-j="${j}" data-f="r" value="${s.r==null?'':s.r}" aria-label="第 ${j+1} 組次數"><small>${ru}</small></label><button type="button" data-act="bump" data-i="${i}" data-j="${j}" data-f="r" data-d="1" aria-label="加次數">＋</button></div><button type="button" class="tick" data-act="tick" data-i="${i}" data-j="${j}" aria-pressed="${s.done}" aria-label="第 ${j+1} 組完成">✓</button></div>`;
   if(s.done)row+=`<div class="feel" role="group" aria-label="第 ${j+1} 組的感覺">${S.rpe?`<span>RPE</span>${Object.entries(RPE).map(([k,t])=>`<button type="button" data-act="feel" data-i="${i}" data-j="${j}" data-v="${k}" aria-pressed="${s.rpe===+k}" aria-label="RPE ${k}，${t}">${k}</button>`).join('')}<small>${s.rpe?RPE[s.rpe]:'6 很輕鬆，10 到極限'}</small>`
@@ -1203,7 +1209,7 @@ function adjustNext(en,j){const s=en.sets[j],a=s.done&&s.f?Logic.afterSet(BYID[e
     q.b={w:q.w,r:q.r,j};
     if(a.reps!=null)q.r=a.reps;
     if(a.w)q.w=q.w==null||q.w===''?a.w:a.cls==='down'?Math.min(q.w,a.w):Math.max(q.w,a.w)}
-  en.note=a&&rest.length?{cls:a.cls,txt:a.txt}:null;return rest.length}
+  en.note=a&&rest.length?{cls:a.cls,txt:a.txt,why:a.why}:null;return rest.length}
 function applyLvl(en,v){const e=BYID[en.id];en.lvl=v;en.sg=suggest(e,en.rx,v);for(const s of en.sets)if(!s.done)s.w=en.sg.w}
 document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');if(!b)return;const d=b.dataset,act=d.act;
   // 點熱度圖的格子：只更新下方說明，不重畫整個畫面
