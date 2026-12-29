@@ -109,8 +109,12 @@ p{margin:0}
 .hero-copy h1{font-size:30px}
 .hero-copy ul{margin:0;padding-left:1.2em;color:var(--muted);font-size:14.5px;display:grid;gap:4px}
 /* 台大人數 */
-.crowd-row{width:100%;display:flex;align-items:center;gap:10px;text-align:left;padding:10px 14px;min-height:60px}
+.crowd-row{width:100%;display:flex;flex-wrap:wrap;align-items:center;gap:10px;text-align:left;padding:10px 14px;min-height:60px}
 .crowd-now{flex:1;min-width:0;display:grid}
+.crowd-row .coach{flex:0 0 100%;margin:0}
+.crowd-now.shut{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:10px}
+.crowd-now.shut small:first-child{flex:0 0 100%}
+.crowd-now.shut small:last-child{font-size:14px;font-weight:700;color:var(--ink)}
 .crowd-row small{font-size:12.5px;color:var(--muted)}
 .crowd-row b{font-size:19px;line-height:1.35;display:flex;align-items:center;gap:8px}
 .crowd-row .lv{font-style:normal;font-size:12.5px;font-weight:700;line-height:1.5;border-radius:999px;padding:1px 10px;color:var(--surface)}

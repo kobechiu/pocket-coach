@@ -716,7 +716,7 @@ function crowdRow() {
   // 閉館時間：不顯示人數，告訴使用者下次幾點開
   if (!isOpen(t)) {
     const o = nextOpen(t);
-    return { title: '現在不開放', sub: `${o.word} ${clock(o.min)} 開` };
+    return { shut: true, title: '現在不開放', sub: `${o.word} ${clock(o.min)} 開` };
   }
   if (crowd.state === 'error') return { title: '暫時無法取得人數', sub: '稍後會自動重試' };
   if (crowd.state !== 'ok') return { title: '讀取人數中…', sub: '' };
@@ -738,7 +738,8 @@ function crowdCard() {
   return `
     <section id="crowd">
       <button type="button" class="panel crowd-row${r.stale ? ' stale' : ''}" data-act="crowd" aria-expanded="${open}">
-        <span class="crowd-now">
+        ${r.shut ? say('sleep', '健身房睡了，我也睡了。', 56) : ''}
+        <span class="crowd-now${r.shut ? ' shut' : ''}">
           <small>台大健身中心</small>
           <b>${r.title}${r.label ? `<i class="lv ${r.color}">${r.label}</i>` : ''}</b>
           ${r.sub ? `<small>${r.sub}</small>` : ''}
