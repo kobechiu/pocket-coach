@@ -20,6 +20,8 @@
 - `logic.js`：重量建議、起始重量、組數次數、恢復狀態與統計的純計算函式（不讀全域狀態 `S`，供瀏覽器與 Node.js 測試共用）。
 - **地點與重量單位**：`S.loc` 是 `ntu`（台大健身中心）或 `other`。機器與纜繩預設都用公斤，使用者可以把單一動作改用磅（記在 `S.units`，每格 `LB_STEP` 磅）。選台大時 `applyLoc()` 會把 `STACK`（依器材）或 `STACK_EX`（依動作）的配重片數字放進 `e.stack`，建議重量與加減重只會停在這些數字（`logic.js` 的 `snapW`、`stepW`）；改用磅的動作不套用。**重量內部一律存公斤**，只在畫面上用 `showW()`／`wTxt()` 換成磅；不要把磅存進紀錄。
 - **自己新增的動作**存在 `S.custom`，由 `syncCustom()` 放進 `EX`／`BYID`（`e.custom=true`），改 `S.custom` 後要呼叫 `syncCustom()` 和 `applyLoc()`。課表產生和換動作會略過它們；拿掉時只標 `hidden`，舊紀錄才找得到名稱。
+- **第一次訓練**：`firstTime()`（完全沒練過、還沒有紀錄）時，`planN()` 最多 4 個動作，`mkEntry()` 每個 2 組。
+- **數字說明**：`rxHelp()`；`S.rxKnown` 記住看過了，點 `rxBox()` 可以再打開。
 - **休息日**：`todayPlanMs()` 的 `rest` 不是 `null` 時，「今天」頁改顯示 `restCard()`；規則在 `Logic.restUntil()`。
 - **紀錄的部位**一律用 `trainedMs()` 從實際做的動作算，不要用課表排的部位。
 - **建議文字**：`suggest()` 的 `why` 給動作卡片（上次…），`txt` 給訓練完成頁（這次…，下次…），不要混用。
@@ -62,6 +64,6 @@
   - `data/latest.json`：最新一筆人數。
   - `data/YYYY-MM.csv`：每月的歷史紀錄（欄位 `time, venue, facility, count, capacity, status`）。
   - `data/weekly_avg.json`：每週各時段平均人數（每格 30 分鐘），格式寫在 issue #5。
-- `app.js` 的 `loadCrowd()` 讀 `latest.json`、`loadWeekly()` 讀 `weekly_avg.json`，`crowdCard()` 與 `heatmapCard()` 依讀取狀態畫卡片；`NTU` 只用到最適人數。
+- `app.js` 的 `loadCrowd()` 讀 `latest.json`、`loadWeekly()` 讀 `weekly_avg.json`，`crowdRow()` 決定首頁那一行的文字，`crowdCard()` 在展開時（`S.crowdOpen`）加上 `heatmapCard()`，都依讀取狀態顯示；`NTU` 只用到最適人數。
 - 資料可能過舊或讀取失敗：要顯示「更新於幾分鐘前」，超過 30 分鐘標示可能過舊，失敗時其他功能照常運作（見 `docs/mockups/` 的四種狀態）。
 - 做統計時只用 gym-crowd `analysis/clean.py` 判定為「正常」的資料；官方開放時間：平日 6–22、週六 9–22、週日 9–18。
