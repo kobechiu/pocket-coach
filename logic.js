@@ -22,10 +22,12 @@
   // 往上（d=1）或往下（d=-1）一格
   function stepW(e, w, d) {
     if (e.stack) {
-      const i = e.stack.indexOf(snapW(e, w));
-      return e.stack[clamp(i + d, 0, e.stack.length - 1)];
+      const near = d > 0 ? e.stack.filter(x => x > w + 1e-6)[0] : e.stack.filter(x => x < w - 1e-6).pop();
+      return near == null ? e.stack[d > 0 ? e.stack.length - 1 : 0] : near;
     }
-    return +Math.max(minW(e), w + d * e.inc).toFixed(2);
+    // 自己填的重量比最輕的還輕（例如用較輕的槓）時，減重量不能反而變重
+    const floor = w < minW(e) - 1e-6 ? Math.min(w, e.inc || 0) : minW(e);
+    return +Math.max(floor, w + d * e.inc).toFixed(2);
   }
 
   // 性別係數 [上半身, 下半身]：Miller 等人 1993 發現女性上半身力量約為男性 52%、下半身約 66%。
@@ -64,11 +66,37 @@
     return e.comp ? { sets: 3, lo: 8, hi: 12, rest: 90 } : { sets: 3, lo: 10, hi: 15, rest: 60 };
   }
 
+  // RPE 換成三段感覺：6 以下還有很多餘力 → 太輕；10 已到極限 → 太重；7–9 是適合的強度
+  const rpeFeel = n => n <= 6 ? 'light' : n >= 10 ? 'heavy' : 'ok';
+
+  // 做完一組並回報感覺後，後面的組怎麼調：{w, reps（null 表示次數不變）, cls, txt}；剛好就回傳 null
+  function afterSet(e, r, s) {
+    const d = s.f === 'light' ? 1 : s.f === 'heavy' ? -1 : 0;
+    if (!d) return null;
+    const cls = d > 0 ? 'up' : 'down', feel = d > 0 ? '太輕' : '太重', n = +s.r || r.lo;
+    if (e.unit === 'bw' || e.unit === 'sec') {
+      const sec = e.unit === 'sec', reps = Math.max(sec ? 5 : 1, n + d * (sec ? 5 : 2));
+      return { w: 0, reps, cls, txt: `剛才那組${feel}，接下來改成 ${reps} ${sec ? '秒' : '下'}。` };
+    }
+    const w0 = +s.w || minW(e);
+    let w = stepW(e, w0, d);
+    if (d < 0 && n <= r.lo - 3) w = stepW(e, w, -1);   // 離目標次數差 3 下以上，一次降兩格
+    if (d > 0 ? w <= w0 : w >= w0) {                    // 已經是最輕或最重，改調次數
+      const reps = d > 0 ? n + 2 : Math.min(n, Math.max(3, n - 2));
+      return { w: w0, reps, cls, txt: d > 0
+        ? `已經是最重的 ${wTxt(e, w0)}，接下來改做 ${reps} 下。`
+        : reps < n ? `已經是最輕的 ${wTxt(e, w0)}，接下來改做 ${reps} 下；還是太重就換一個動作。`
+        : `已經是最輕的 ${wTxt(e, w0)}，建議換一個比較輕鬆的動作。` };
+    }
+    return { w, reps: null, cls, txt: `剛才那組${feel}，接下來改成 ${wTxt(e, w)}。` };
+  }
+
   function suggest(e, r, lvl, last, bodyWeight, who) {
     const u = e.unit === 'sec' ? '秒' : '下';
     const bw = e.unit === 'bw' || e.unit === 'sec';
     if (!last) {
       if (bw) return { w: 0, reps: r.lo, cls: '', first: true, txt: `第一次做：先做 ${r.lo} ${u}，動作穩定最重要。` };
+      if (e.custom) return { w: null, reps: r.lo, cls: '', first: true, txt: '第一次記錄：先填你用的重量，之後會依每組的感覺建議。' };
       const w = startW(e, lvl, bodyWeight, who);
       const p = who || {};
       const by = [p.sex === 'm' || p.sex === 'f' ? '性別' : '', AGEM[p.age] ? '年齡' : ''].filter(Boolean).join('、');
@@ -86,9 +114,19 @@
       if (heavy > fs.length / 2) return { w: 0, reps: Math.max(r.lo - 2, 3), cls: 'down', txt: `上次覺得太吃力，這次先做 ${Math.max(r.lo - 2, 3)} ${u}。` };
       return { w: 0, reps: Math.min(top + 1, r.hi + 5), cls: allTop || light ? 'up' : '', txt: `上次最多 ${top} ${u}，這次試著多 1 ${u}。` };
     }
-    if (fs.length && heavy > fs.length / 2) {
-      const nw = stepW(e, w, -1);
-      return { w: nw, reps: r.lo, cls: 'down', txt: `上次多數組覺得太重，這次降到 ${wTxt(e, nw)}，先把動作做穩。` };
+    if (heavy) {
+      const hw = Math.min(...last.sets.filter(s => s.f === 'heavy').map(s => s.w || 0));   // 覺得太重的重量裡最輕的
+      const every = last.sets.filter(s => (s.w || 0) >= hw).every(s => s.f === 'heavy');    // 這個重量以上每組都太重
+      if (every || heavy > fs.length / 2) {
+        // 太重之後有降下來做的，就用那個重量；沒有就從太重的重量往下一格
+        const later = last.sets.slice(last.sets.map(s => s.f).lastIndexOf('heavy') + 1).filter(s => s.w && s.w < hw);
+        const nw = later.length ? snapW(e, Math.max(...later.map(s => s.w))) : stepW(e, snapW(e, hw), -1);
+        if (nw >= hw) {
+          const reps = Math.max(3, r.lo - 2);
+          return { w: nw, reps, cls: 'down', txt: `上次覺得太重，但 ${wTxt(e, nw)} 已經是最輕的，這次先做 ${reps} 下；還是太重就換一個動作。` };
+        }
+        return { w: nw, reps: r.lo, cls: 'down', txt: `上次 ${wTxt(e, hw)} 覺得太重，這次用 ${wTxt(e, nw)}，先把動作做穩。` };
+      }
     }
     if (allTop || (fs.length && light > fs.length / 2)) {
       const nw = stepW(e, w, 1);
@@ -101,7 +139,79 @@
     return hoursAgo < 48 ? 'fresh' : hoursAgo < 72 ? 'mid' : 'ready';
   }
 
-  const Logic = { rx, minW, snapW, stepW, startW, whoM, suggest, recoveryStatus, wTxt, LB };
+  /* ───── 統計：history 是訓練紀錄，byId 是動作資料 ───── */
+  // 這一天所屬那週的星期一 0 點
+  function weekStart(t) {
+    const d = new Date(t);
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() - (d.getDay() + 6) % 7);
+    return d.getTime();
+  }
+
+  // 估計最大重量（1RM），Epley 公式；有 RPE 時把「還能再做幾下」加進次數。超過 12 下估不準，回傳 null
+  function e1rm(w, reps, rpe) {
+    const n = reps + (rpe ? 10 - rpe : 0);
+    if (!w || n < 1 || n > 12) return null;
+    return n === 1 ? w : w * (1 + n / 30);
+  }
+
+  // 最近 n 週，由舊到新：{t: 星期一, n: 次數, sets: 組數, vol: 總量 kg, ms: {部位: 組數}}
+  function weekStats(history, byId, now, n) {
+    const out = [], base = new Date(weekStart(now));
+    for (let i = n - 1; i >= 0; i--) {
+      const d = new Date(base);
+      d.setDate(d.getDate() - 7 * i);
+      out.push({ t: d.getTime(), n: 0, sets: 0, vol: 0, ms: {} });
+    }
+    for (const h of history) {
+      const w = out.find(x => x.t === weekStart(h.t));
+      if (!w) continue;
+      w.n++;
+      for (const en of h.entries) {
+        const e = byId[en.id];
+        for (const s of en.sets) {
+          w.sets++;
+          w.vol += (s.w || 0) * s.r;
+          if (e) w.ms[e.m] = (w.ms[e.m] || 0) + 1;
+        }
+      }
+    }
+    return out;
+  }
+
+  // 兩組比較：先比重量，一樣重再比次數
+  const better = (a, b) => !b || (a.w || 0) > (b.w || 0) || ((a.w || 0) === (b.w || 0) && a.r > b.r);
+  const bestSet = sets => sets.reduce((b, s) => better(s, b) ? s : b, null);
+
+  // 一個動作每次訓練的最重一組與估計 1RM，由舊到新
+  function exSeries(history, id) {
+    return [...history].sort((a, b) => a.t - b.t).flatMap(h => {
+      const sets = h.entries.filter(en => en.id === id).flatMap(en => en.sets);
+      if (!sets.length) return [];
+      const b = bestSet(sets), e1 = Math.max(0, ...sets.map(s => e1rm(s.w, s.r, s.rpe) || 0));
+      return [{ t: h.t, w: b.w || 0, r: b.r, e1: e1 || null }];
+    });
+  }
+
+  // 每個動作的最佳紀錄 {id: {w, r, t}}；一樣好的話保留最早那次
+  function prs(history) {
+    const out = {};
+    for (const h of [...history].sort((a, b) => a.t - b.t)) {
+      for (const en of h.entries) {
+        const b = bestSet(en.sets);
+        if (b && better(b, out[en.id])) out[en.id] = { w: b.w || 0, r: b.r, t: h.t };
+      }
+    }
+    return out;
+  }
+
+  // 這次訓練刷新了哪些動作的紀錄；第一次做的不算
+  function newPrs(history, rec) {
+    const old = prs(history.filter(h => h.t < rec.t)), now = prs([rec]);
+    return Object.keys(now).filter(id => old[id] && better(now[id], old[id]));
+  }
+
+  const Logic = { rx, minW, snapW, stepW, startW, whoM, suggest, rpeFeel, afterSet, recoveryStatus, weekStart, e1rm, weekStats, exSeries, prs, newPrs, wTxt, LB };
   if (typeof module !== 'undefined') module.exports = Logic; // 給 Node.js 測試用
   else root.Logic = Logic;                                   // 給瀏覽器用
 })(this);

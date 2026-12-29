@@ -154,3 +154,95 @@ test('配重片：第一次的起始重量也對齊到機器上的數字', () =>
   const w = Logic.startW(stackPress, 'mid', 0, { sex: 'f' });
   assert.ok(stackPress.stack.includes(w), `${w} 不在配重片上`);
 });
+
+/* ───── 回報太重之後 ───── */
+const sets = (...a) => ({ t: 1, sets: a.map(([w, r, f]) => ({ w, r, f: f || null })) });
+
+test('太重：下一組往下一格；差目標 3 下以上時一次降兩格', () => {
+  assert.strictEqual(Logic.afterSet(press, defaultRx, { w: 40, r: 8, f: 'heavy' }).w, 37.5);
+  assert.strictEqual(Logic.afterSet(press, defaultRx, { w: 40, r: 5, f: 'heavy' }).w, 35);
+  assert.strictEqual(Logic.afterSet(press, defaultRx, { w: 40, r: 12, f: 'light' }).w, 42.5);
+  assert.strictEqual(Logic.afterSet(press, defaultRx, { w: 40, r: 10, f: 'ok' }), null);
+});
+
+test('太重但已經是最輕：重量不變，改成少做 2 下並說明', () => {
+  for (const [e, w] of [[barbellBench, 20], [stackPress, 5]]) {
+    const a = Logic.afterSet(e, defaultRx, { w, r: 8, f: 'heavy' });
+    assert.strictEqual(a.w, w);
+    assert.strictEqual(a.reps, 6);
+    assert.ok(a.txt.includes('最輕'));
+  }
+});
+
+test('自己填的重量比空槓輕，按太重不會反而變重', () => {
+  assert.strictEqual(Logic.stepW(barbellBench, 15, -1), 12.5);
+  assert.ok(Logic.stepW(barbellBench, 2, -1) <= 2);
+  assert.strictEqual(Logic.stepW(barbellBench, 20, -1), 20);
+});
+
+test('配重片：填了兩片之間的數字，減重是比它輕的那片', () => {
+  assert.strictEqual(Logic.stepW(stackPress, 28, -1), 25);
+  assert.strictEqual(Logic.stepW(stackPress, 28, 1), 32);
+});
+
+test('徒手動作太重少做 2 下，計時動作少 5 秒', () => {
+  assert.strictEqual(Logic.afterSet(pushup, defaultRx, { r: 8, f: 'heavy' }).reps, 6);
+  assert.strictEqual(Logic.afterSet({ ...pushup, unit: 'sec' }, defaultRx, { r: 30, f: 'heavy' }).reps, 25);
+});
+
+test('下次建議：40 太重、降到 35 剛好 -> 用 35，不是 40', () => {
+  const res = Logic.suggest(press, defaultRx, 'mid', sets([40, 8, 'heavy'], [35, 8, 'ok'], [35, 8, 'ok']), 65);
+  assert.strictEqual(res.w, 35);
+  assert.strictEqual(res.cls, 'down');
+});
+
+test('下次建議：連續降重時用最後做得動的重量；都太重就再往下一格', () => {
+  assert.strictEqual(Logic.suggest(press, defaultRx, 'mid', sets([40, 8, 'heavy'], [35, 8, 'heavy'], [30, 8]), 65).w, 30);
+  assert.strictEqual(Logic.suggest(press, defaultRx, 'mid', sets([40, 8, 'heavy'], [35, 8, 'heavy']), 65).w, 32.5);
+});
+
+test('下次建議：熱身組不會被當成下次的重量；只有最後一組累了就維持', () => {
+  assert.strictEqual(Logic.suggest(press, defaultRx, 'mid', sets([20, 10, 'ok'], [30, 10, 'ok'], [40, 8, 'heavy']), 65).w, 37.5);
+  assert.strictEqual(Logic.suggest(press, defaultRx, 'mid', sets([40, 9, 'ok'], [40, 9, 'ok'], [40, 8, 'heavy']), 65).w, 40);
+});
+
+test('RPE：6 太輕、7–9 剛好、10 太重', () => {
+  assert.deepStrictEqual([6, 7, 8, 9, 10].map(Logic.rpeFeel), ['light', 'ok', 'ok', 'ok', 'heavy']);
+});
+
+test('自己新增的動作：第一次不估重量，之後照紀錄建議', () => {
+  const c = { id: 'c1', m: 'chest', unit: 'kg', eq: [], inc: 2.5, st: 0, custom: true };
+  assert.strictEqual(Logic.suggest(c, defaultRx, 'mid', null, 65).w, null);
+  assert.strictEqual(Logic.suggest(c, defaultRx, 'mid', sets([30, 12, 'ok'], [30, 12, 'ok']), 65).w, 32.5);
+});
+
+/* ───── 統計 ───── */
+const at = (y, m, d, h = 12) => new Date(y, m - 1, d, h).getTime();
+const byId = { a: { m: 'chest' }, b: { m: 'back' }, p: { m: 'chest' } };
+const hist = [
+  { t: at(2026, 12, 20), entries: [{ id: 'a', sets: [{ w: 40, r: 8 }, { w: 50, r: 5 }] }] },              // 星期日
+  { t: at(2026, 12, 21, 0), entries: [{ id: 'a', sets: [{ w: 50, r: 6 }] }, { id: 'b', sets: [{ w: 30, r: 10 }] }] },   // 星期一
+  { t: at(2026, 12, 30), entries: [{ id: 'a', sets: [{ w: 50, r: 6 }] }, { id: 'p', sets: [{ w: 0, r: 15 }] }, { id: 'gone', sets: [{ w: 10, r: 10 }] }] },
+];
+
+test('統計：以星期一為每週開始，算出次數、組數、總量與部位', () => {
+  const w = Logic.weekStats(hist, byId, at(2026, 12, 30), 3);
+  assert.deepStrictEqual(w.map(x => [x.n, x.sets]), [[1, 2], [1, 2], [1, 3]]);
+  assert.strictEqual(w[0].vol, 40 * 8 + 50 * 5);
+  assert.deepStrictEqual(w[1].ms, { chest: 1, back: 1 });
+  assert.deepStrictEqual(w[2].ms, { chest: 2 });   // 不認得的動作不算部位
+});
+
+test('估計 1RM：Epley 公式，RPE 會加上還能做的次數，超過 12 下不估', () => {
+  assert.strictEqual(Logic.e1rm(100, 1), 100);
+  assert.ok(Math.abs(Logic.e1rm(100, 5) - 116.67) < 0.01);
+  assert.strictEqual(Logic.e1rm(100, 5, 8), Logic.e1rm(100, 7));
+  assert.strictEqual(Logic.e1rm(20, 15), null);
+});
+
+test('最佳紀錄：先比重量再比次數；第一次做和打平都不算刷新', () => {
+  assert.deepStrictEqual(Logic.exSeries(hist, 'a').map(x => [x.w, x.r]), [[50, 5], [50, 6], [50, 6]]);
+  assert.strictEqual(Logic.prs(hist).a.t, hist[1].t);
+  assert.deepStrictEqual(Logic.newPrs(hist, hist[1]), ['a']);
+  assert.deepStrictEqual(Logic.newPrs(hist, hist[2]), []);
+});
