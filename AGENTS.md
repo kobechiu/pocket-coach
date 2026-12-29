@@ -20,6 +20,9 @@
 - `logic.js`：重量建議、起始重量、組數次數、恢復狀態與統計的純計算函式（不讀全域狀態 `S`，供瀏覽器與 Node.js 測試共用）。
 - **地點與重量單位**：`S.loc` 是 `ntu`（台大健身中心）或 `other`。機器與纜繩預設都用公斤，使用者可以把單一動作改用磅（記在 `S.units`，每格 `LB_STEP` 磅）。選台大時 `applyLoc()` 會把 `STACK`（依器材）或 `STACK_EX`（依動作）的配重片數字放進 `e.stack`，建議重量與加減重只會停在這些數字（`logic.js` 的 `snapW`、`stepW`）；改用磅的動作不套用。**重量內部一律存公斤**，只在畫面上用 `showW()`／`wTxt()` 換成磅；不要把磅存進紀錄。
 - **自己新增的動作**存在 `S.custom`，由 `syncCustom()` 放進 `EX`／`BYID`（`e.custom=true`），改 `S.custom` 後要呼叫 `syncCustom()` 和 `applyLoc()`。課表產生和換動作會略過它們；拿掉時只標 `hidden`，舊紀錄才找得到名稱。
+- **休息日**：`todayPlanMs()` 的 `rest` 不是 `null` 時，「今天」頁改顯示 `restCard()`；規則在 `Logic.restUntil()`。
+- **紀錄的部位**一律用 `trainedMs()` 從實際做的動作算，不要用課表排的部位。
+- **建議文字**：`suggest()` 的 `why` 給動作卡片（上次…），`txt` 給訓練完成頁（這次…，下次…），不要混用。
 - **回報感覺**：`s.f` 是 `light`／`ok`／`heavy`；打開 RPE（`S.rpe`）時多存 `s.rpe`（6–10），再用 `Logic.rpeFeel()` 換成 `s.f`，所以建議規則只看 `s.f`。
 - `app.js`：整個程式在一個 IIFE 裡，依註解標題分區（搜尋 `/* ───── `）：
   - `肌群、器材`：`MUS`、`EQ`、`MACHINE` 等常數。

@@ -95,9 +95,11 @@ const GOALS={muscle:'增肌',str:'力量',fat:'減脂',health:'健康'};
 const COUNT={30:4,45:5,60:6,75:7};
 // 第一次做某個動作時，問使用者這個動作對他來說吃不吃力：吃力 → 起始重量輕一點（low）
 const LV={low:'吃力',mid:'普通',high:'輕鬆'};
+const STR={low:'低',mid:'中',high:'高'};   // 問卷「你覺得自己目前的力量？」的選項
 const EXP={none:'完全沒練過',lt6:'不到半年',gt6:'半年以上'};
 const SEXT={m:'男',f:'女',na:'不想回答'},AGET={a18:'18–29 歲',a30:'30–49 歲',a50:'50–64 歲',a65:'65 歲以上'};
 const FEEL={light:'太輕',ok:'剛好',heavy:'太重'};
+const FEELH={light:'還能做 4 下以上',ok:'還能做 1–3 下',heavy:'到極限或姿勢跑掉'},FEELS={light:'還很輕鬆',ok:'快撐不住了',heavy:'撐不到目標秒數'};   // 每種感覺的標準；FEELS 給計秒的動作
 const RPE={6:'還能做 4 下以上',7:'還能做 3 下',8:'還能做 2 下',9:'還能做 1 下',10:'到極限了'};   // 選用，在「設定」打開
 
 /* ───── 示意圖：每個動作模式畫「起始 → 結束」兩格線條圖（100×90 一格，地板 y=84） ─────
@@ -419,6 +421,8 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const fmtW=w=>Number.isInteger(+w)?String(+w):String(+(+w).toFixed(2));
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const maxLv=()=>P().exp==='none'?1:2;
+// 有做的動作實際練到哪些部位（課表排了但沒做的不算）
+const trainedMs=entries=>[...new Set(entries.filter(en=>en.sets.length&&BYID[en.id]).map(en=>BYID[en.id].m))];
 function lastTrained(){const t={};for(const h of S.history)for(const en of h.entries){const e=BYID[en.id];if(!e||!en.sets.length)continue;if(!t[e.m]||h.t>t[e.m])t[e.m]=h.t}return t}
 function recovery(){const t=lastTrained(),now=Date.now(),out={};for(const m of MUS_ORDER){if(!t[m]){out[m]={st:'ready',h:Infinity,txt:'還沒有紀錄'};continue}const h=(now-t[m])/36e5;out[m]={st:Logic.recoveryStatus(h),h,txt:h<24?Math.max(1,Math.round(h))+' 小時前練過':Math.floor(h/24)+' 天前練過'}}return out}
 function lastSets(id){let best=null;for(const h of S.history){if(h.sample)continue;const en=h.entries.find(x=>x.id===id&&x.sets.length);if(en&&(!best||h.t>best.t))best={t:h.t,sets:en.sets}}return best}
@@ -447,20 +451,34 @@ function makePlan(ms){
     const ctx={first:!main,second:!!main&&pats.size===1&&BIG.includes(m),pats};c.sort((a,b)=>score(b,ctx)-score(a,ctx));const e=c[0];used.add(e.id);pats.add(e.pat);items.push(e);if(!main)main=e}}
   items.sort((a,b)=>(b.comp-a.comp)||((a.m==='core')-(b.m==='core'))||order.indexOf(a.m)-order.indexOf(b.m));
   return{items:items.map(e=>mkEntry(e,null,extra[e.id])),short:[...new Set(short)]}}
-function alts(e,occ,inPlan){
-  return EX.filter(x=>x.id!==e.id&&x.m===e.m&&!x.custom&&!inPlan.includes(x.id)&&avail(x,occ)&&x.lv<=maxLv())
-    .map(x=>({x,s:(x.pat===e.pat?3:0)+(x.comp===e.comp?1:0)+x.s.filter(q=>e.s.includes(q)).length*.5+(lastSets(x.id)?.5:0)+(P().exp==='none'&&x.eq.some(q=>MACHINE.includes(q))?.8:0)}))
+// 下背（背部伸展機）和上背練的不是同一塊，不能互相代替
+const lowBack=e=>e.m==='back'&&e.pat==='hinge';
+// pain：因為會痛而換，優先給不同的動作模式
+function alts(e,occ,inPlan,pain){
+  return EX.filter(x=>x.id!==e.id&&x.m===e.m&&lowBack(x)===lowBack(e)&&!x.custom&&!inPlan.includes(x.id)&&avail(x,occ)&&x.lv<=maxLv())
+    .map(x=>({x,s:(x.pat===e.pat?(pain?-3:3):0)+(x.comp===e.comp?1:0)+x.s.filter(q=>e.s.includes(q)).length*.5+(lastSets(x.id)?.5:0)+(P().exp==='none'&&x.eq.some(q=>MACHINE.includes(q))?.8:0)}))
     .sort((a,b)=>b.s-a.s).slice(0,4).map(o=>o.x)}
-function todayPlanMs(){const p=P(),rec=recovery(),n=COUNT[S.time]||5,last=[...S.history].sort((a,b)=>b.t-a.t)[0],lastMs=last?last.ms:[];
-  const ok=list=>{const r=list.filter(m=>rec[m].st!=='fresh');return r.length?r:list};
-  const skipNote=list=>{const sk=list.filter(m=>rec[m].st==='fresh');return sk.length?'已避開 48 小時內練過的'+sk.map(m=>MUS[m]).join('、')+'。':''};
+// 建議休息到什麼時候（不用休息是 null）：輪到的部位多數還在恢復，或今天已經練了 6 組以上
+function restAt(pool,need,last){const now=Date.now(),d=new Date();d.setHours(0,0,0,0);const today=+d,at=Logic.restUntil(pool,lastTrained(),now,need)||0;
+  const did=!!last&&last.t>=today&&last.entries.reduce((n,en)=>n+en.sets.length,0)>=6;if(!at&&!did)return null;
+  d.setDate(d.getDate()+1);return{at:Math.max(at,did?+d:0),did}}
+// 晚上 8 點以後才恢復的，直接說隔天
+function dayTxt(t){const a=new Date(),b=new Date(t);if(b.getHours()>=20)b.setHours(24,0,0,0);const k=Math.round((new Date(b).setHours(0,0,0,0)-a.setHours(0,0,0,0))/DAY),w='（'+'日一二三四五六'[b.getDay()]+'）';
+  return k<=0?`今天 ${b.getHours()+(b.getMinutes()?1:0)} 點以後`:k===1?'明天'+w:k===2?'後天'+w:`${b.getMonth()+1}/${b.getDate()}`+w}
+let restGo=false;   // 建議休息時，使用者按了「還是想練」
+function restCard(r,last){return`<h2 class="h-main">${r.did?'今天練完了':dayTxt(r.at).startsWith('今天')?'再休息一下':'今天先休息'}</h2>${say('sleep',fun(FUN.off,'off'))}<div class="panel stack"><div><b class="rest-day">建議${dayTxt(r.at)}再練</b>
+   <p class="small muted">${last?`上次練了${trainedMs(last.entries).map(m=>MUS[m]).join('、')}，`:''}肌肉需要時間恢復。練完一兩天覺得痠很常見，散步或伸展都可以。</p></div><button class="btn" type="button" data-act="rest-go">還是想練，自己選部位</button></div>`}
+function todayPlanMs(){const p=P(),rec=recovery(),n=COUNT[S.time]||5,last=[...S.history].sort((a,b)=>b.t-a.t)[0],lastMs=last?trainedMs(last.entries):[];
+  const fresh=m=>rec[m].h<Logic.REST_H,rest=(pool,need)=>restAt(pool,need,last);
+  const ok=list=>{const r=list.filter(m=>!fresh(m));return r.length?r:list};
+  const skipNote=list=>{const sk=list.filter(fresh);return sk.length?'已避開剛練過、還在恢復的'+sk.map(m=>MUS[m]).join('、')+'。':''};
   if(p.exp!=='none'&&p.freq>=4){const wasLower=lastMs.some(m=>['quads','posterior','calves'].includes(m)),pool=wasLower?UPPER:LOWER;
-    return{ms:ok(pool).slice(0,Math.min(n,4)),why:`每週 4 次以上適合上下半身輪流；上次練${wasLower?'下':'上'}半身，今天練${wasLower?'上':'下'}半身。${skipNote(pool)}`}}
+    return{rest:rest(pool,Math.ceil(pool.length/2)),ms:ok(pool).slice(0,Math.min(n,4)),why:`每週 4 次以上適合上下半身輪流；上次練${wasLower?'下':'上'}半身，今天練${wasLower?'上':'下'}半身。${skipNote(pool)}`}}
   if(p.exp!=='none'&&p.freq===3){const PPL=[['推','chest','shoulders','triceps'],['拉','back','biceps'],['腿','quads','posterior','calves']];
     const score=d=>d.slice(1).filter(m=>lastMs.includes(m)).length;const li=last?PPL.reduce((bi,d,i)=>score(d)>score(PPL[bi])?i:bi,0):2;const nx=PPL[(li+1)%3];
-    return{ms:ok(nx.slice(1)),why:`每週 3 次適合推／拉／腿輪流；${last?`上次以「${PPL[li][0]}」為主，`:''}今天練「${nx[0]}」。`}}
+    return{rest:rest(nx.slice(1),Math.ceil((nx.length-1)/2)),ms:ok(nx.slice(1)),why:`每週 3 次適合推／拉／腿輪流；${last?`上次以「${PPL[li][0]}」為主，`:''}今天練「${nx[0]}」。`}}
   const base=['quads','chest','back','posterior','shoulders','core'];
-  return{ms:ok(base).slice(0,n),why:`${p.exp==='none'?'剛開始練':'每週 1–2 次'}最適合全身訓練，每個大肌群各一個動作。${skipNote(base)}`}}
+  return{rest:rest(base.filter(m=>m!=='core'),3),ms:ok(base).slice(0,n),why:`${p.exp==='none'?'剛開始練':'每週 1–2 次'}最適合全身訓練，每個大肌群各一個動作。${skipNote(base)}`}}
 
 let pendingImport=null,importErr='',importMsg=''
 function exportBackup(){const d=new Date(),stamp=`${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`
@@ -505,6 +523,7 @@ const FUN={
   any:['你的肌肉在等你。','少滑一下手機，多做一組。','今天不練，明天的你會怪你。','別再站在器材前發呆了。','來都來了，練一下吧。','沙發會想你，但它可以等。'],
   done:['又變強一點了。','今天的你，贏過昨天的你。','記下來了，下次再加一點。','肌肉正在偷偷長大中。','喝水、吃飯、睡飽，剩下交給時間。'],
   rest:['休息結束，上吧！','下一組，你可以的。','時間到，別再滑手機囉。'],
+  off:['肌肉是休息的時候長大的。','睡飽也是訓練的一部分。'],
   empty:['第一組總是最難的，開始吧。','空空的課表，等你來填。']};
 function fun(list,seed){let h=0;for(const ch of new Date().toDateString()+seed)h=(h*31+ch.charCodeAt(0))>>>0;return list[h%list.length]}
 // 跟著「最後點的部位」說話：S.sel 依點選順序排列，最後一個就是剛剛點的
@@ -541,7 +560,7 @@ const OB=[
  {k:'freq',m:'go',q:'每週想練幾次？',sub:'剛開始練的話，一週 2–3 次就很足夠，恢復跟訓練一樣重要。',opts:[[2,'1–2 次'],[3,'3 次'],[4,'4 次以上']]},
  {k:'time',m:'go',q:'每次大概有多少時間？',opts:[[30,'30 分鐘'],[45,'45 分鐘'],[60,'60 分鐘'],[75,'75 分鐘以上']]},
  {k:'goal',m:'flex',q:'主要目標是什麼？',opts:[['muscle','增肌','想變壯、線條更明顯'],['str','力量','想推得更重：重量大、次數少'],['fat','減脂','想變精實，搭配飲食效果最好'],['health','健康','維持體能、改善久坐姿勢']]},
- {k:'strength',m:'go',q:'你覺得自己目前的力量？',sub:'用伏地挺身估算，女生用跪姿。不確定就選「中」，之後會依你每組的回饋調整。',opts:[['low','低','伏地挺身做不到 10 下'],['mid','中','伏地挺身可以做 10～25 下'],['high','高','伏地挺身可以做 25 下以上']]},
+ {k:'strength',m:'go',q:'你覺得自己目前的力量？',sub:'用伏地挺身估算，女生用跪姿。不確定就選「中」，之後會依你每組的回饋調整。',opts:[['low','低','伏地挺身做不到 10 下'],['mid','中','伏地挺身可以做 10～25 下'],['high','高','伏地挺身可以做超過 25 下']]},
  {k:'sex',m:'happy',q:'你的生理性別？',sub:'男女平均肌力不同，用來估算第一次的起始重量。資料只存在這支手機。',opts:[['m','男'],['f','女'],['na','不想回答','用中間值估算，之後依回饋調整']]},
  {k:'age',m:'happy',q:'你的年齡？',sub:'50 歲以後肌力會慢慢下降，起始重量會保守一點。',opts:[['a18','18–29 歲'],['a30','30–49 歲'],['a50','50–64 歲'],['a65','65 歲以上','開始前建議先諮詢醫師或專業人員']]},
  {k:'body',m:'love',q:'身高和體重（選填）',sub:'體重用來微調起始重量。資料只存在這支手機。',input:true}];
@@ -982,7 +1001,7 @@ function bodyMap(rec,sel){
   return`<svg viewBox="0 0 300 282" role="img" aria-label="身體部位與恢復狀態，點選肌群可選擇要練的部位">${fig(75,MAP_F)}${fig(225,MAP_B)}<text x="75" y="280" text-anchor="middle">正面</text><text x="225" y="280" text-anchor="middle">背面</text></svg>`}
 function seg(name,opts,cur,label,mini){return`<div class="field">${label?`<span id="lab-${name}">${label}</span>`:''}<div class="seg${mini?' mini':''}" role="group" ${label?`aria-labelledby="lab-${name}"`:`aria-label="${name}"`}>${opts.map(([v,t])=>`<button type="button" data-act="set" data-k="${name}" data-v="${v}" aria-pressed="${String(cur)===String(v)}">${t}</button>`).join('')}</div></div>`}
 // 從課表拿掉一個動作；這個部位沒有其他動作時也從這次的部位拿掉。keep：面板還開著，課表空了也先不要清掉
-function removeEntry(where,i,keep){const draft=where==='draft',list=draft?S.draft.items:S.active.entries,en=list.splice(i,1)[0];delArm=-1;
+function removeEntry(where,i,keep){const draft=where==='draft',list=draft?S.draft.items:S.active.entries,en=list.splice(i,1)[0];delArm=painAt=-1;
   const ms=draft?S.draftMs:S.active.ms,m=BYID[en.id].m;
   if(ms&&!list.some(x=>BYID[x.id].m===m)){if(draft)S.draftMs=ms.filter(x=>x!==m);else{const k=ms.indexOf(m);if(k>=0)ms.splice(k,1)}}
   if(draft&&!list.length&&!keep)S.draft=null}
@@ -1006,19 +1025,21 @@ function renderToday(){
   if(S.summary)return renderSummary();
   if(S.active)return renderWorkout();
   const rec=recovery(),p=P(),plan=todayPlanMs();
+  const off=plan.rest&&!S.draft;
   // 一進來先幫忙選好建議的部位；使用者自己清空後就不再自動填
-  if(!S.sel.length&&!S.draft&&!S.selCleared)S.sel=[...plan.ms];
+  if(off&&!restGo)S.sel=[];else if(!S.sel.length&&!S.draft&&!S.selCleared&&!off)S.sel=[...plan.ms];
   let h=loc()==='ntu'?crowdCard():'';
   const same=plan.ms.length===S.sel.length&&plan.ms.every(m=>S.sel.includes(m));
   if(todoQs().length&&!S.hideTodo)h+=`<div class="notice todo"><span>還有 ${todoQs().length} 題沒回答，課表先用預設值排。</span><span class="row"><button class="btn sm" type="button" data-act="ob-resume">繼續填</button><button class="btn sm ghost" type="button" data-act="ob-hide">不用了</button></span></div>`;
+  const free=`<div class="panel free"><div><b>已經知道要練什麼？</b><span class="small muted">不用建議，自己一個個挑動作，直接記錄。</span></div><button class="btn" type="button" data-act="free">自己挑動作</button></div>`;
+  if(off&&!restGo){V.innerHTML=h+restCard(plan.rest,[...S.history].sort((x,y)=>y.t-x.t)[0])+free;return}
   h+=`<h2 class="h-main">今天想練哪？</h2>${sayFun(funFor(S.sel))}<div class="panel stack">
    <p class="small muted" style="margin:0">${S.history.length?'':'還沒有紀錄，每個部位都可以練。'}點身體或下面的名稱，可以自己選。</p>
    <div class="map">${bodyMap(rec,S.sel)}<div class="legend"><span><i class="dot d-ready"></i>可以練</span><span><i class="dot d-mid"></i>還在恢復</span><span><i class="dot d-fresh"></i>剛練過</span><span><i class="dot d-sel"></i>已選</span></div></div>
    <div class="names">${MUS_ORDER.map(m=>`<button type="button" class="nm" data-act="mus" data-m="${m}" aria-pressed="${S.sel.includes(m)}"><i class="dot d-${rec[m].st}"></i>${MUS[m]}</button>`).join('')}</div>
-   <details class="why-rec"><summary>${same?'已選好建議的部位':'建議練'+plan.ms.map(m=>MUS[m]).join('、')}，為什麼？</summary><p>${esc(plan.why)}</p></details>${same?'':'<button class="btn link" type="button" data-act="apply-rec">依照建議</button>'}`;
+   ${off?`<p class="small muted" style="margin:0">建議${dayTxt(plan.rest.at)}再練；今天想練的話，挑圖上「可以練」的部位。</p>`:`<details class="why-rec"><summary>${same?'已選好建議的部位':'建議練'+plan.ms.map(m=>MUS[m]).join('、')}，為什麼？</summary><p>${esc(plan.why)}</p></details>${same?'':'<button class="btn link" type="button" data-act="apply-rec">依照建議</button>'}`}`;
   h+=seg('time',[[30,'30 分'],[45,'45 分'],[60,'60 分'],[75,'75 分']],S.time,'今天有多少時間')+
-   `<button class="btn primary" type="button" data-act="gen" ${S.sel.length?'':'disabled'}>${S.sel.length?'產生課表：'+S.sel.map(m=>MUS[m]).join('、'):'先選要練的部位'}</button>${S.sel.length?'<button class="btn link" type="button" data-act="clear-sel">清除選擇</button>':''}</div>
-   <div class="panel free"><div><b>已經知道要練什麼？</b><span class="small muted">不用建議，自己一個個挑動作，直接記錄。</span></div><button class="btn" type="button" data-act="free">自己挑動作</button></div>`;
+   `<button class="btn primary" type="button" data-act="gen" ${S.sel.length?'':'disabled'}>${S.sel.length?'產生課表：'+S.sel.map(m=>MUS[m]).join('、'):'先選要練的部位'}</button>${S.sel.length?'<button class="btn link" type="button" data-act="clear-sel">清除選擇</button>':''}</div>${free}`;
   if(S.draft){const d=S.draft;
     h+=`<h2 id="draftHead">課表預覽 · ${d.items.length} 個動作 · ${GOALS[p.goal]}</h2><div class="stack">`+(d.short.length?`<div class="notice">這間健身房的器材不夠排 ${d.short.join('、')} 的動作，可以到「設定」調整器材。</div>`:'')+
     d.items.map((en,i)=>{const e=BYID[en.id];return`<article class="ex"><div class="ex-head"><div><h3>${esc(e.n)}</h3>${eqLine(e)}</div>${delBtn(e,i,'draft')}</div>
@@ -1027,18 +1048,25 @@ function renderToday(){
     `<button class="btn" type="button" data-act="add-open" data-where="draft">＋ 加一個動作</button><button class="btn primary" type="button" data-act="start">開始訓練</button><p class="small muted">示意圖是簡化的線條圖，只表示起始與結束姿勢，正式版可換成實拍照片。</p></div>`}
   V.innerHTML=h}
 
+// 熱身提醒：還沒開始記錄前顯示，按「熱身好了」或做完第一組就收起來
+function warmCard(a){const en=a.entries[0];if(!en||a.warm||a.entries.some(x=>x.sets.some(s=>s.done)))return'';
+  const e=BYID[en.id],w=+en.sets[0]?.w||0,half=w&&Math.min(w,Math.max(Logic.minW(e),Logic.snapW(e,w/2)));
+  return`<section class="panel warm"><h3>先熱身</h3><ol><li>快走或騎腳踏車 5 分鐘，到微微出汗</li><li>${half?`用 <b>${wTxt(e,half)}</b>${e.unit==='each'?'（每手）':''} 做 10 下${esc(e.n)}，${half<w?'大約是建議重量的一半':'這是最輕的重量'}`:`慢慢做幾下${esc(e.n)}，先熟悉動作`}</li></ol><button class="btn" type="button" data-act="warm">熱身好了</button><p class="small muted">熱身不用記錄。</p></section>`}
+let painAt=-1;   // 訓練中按了「會痛」的動作
+const painCard=(en,i)=>`<div class="confirm pain"><p><b>先停下來，不要忍著做完。</b>肌肉痠和累很正常；刺痛、關節痛或頭暈就不要繼續。很不舒服請找現場人員幫忙，一直沒好請諮詢專業人員。</p><button class="btn sm" type="button" data-act="pain-swap" data-i="${i}">換一個動作</button><button class="btn sm" type="button" data-act="pain-stop" data-i="${i}">今天不做這個</button><button class="btn sm ghost" type="button" data-act="pain-cancel">只是痠，繼續</button></div>`;
 function renderWorkout(){
   const a=S.active,mins=Math.max(0,Math.round((Date.now()-a.start)/6e4)),doneSets=a.entries.reduce((n,en)=>n+en.sets.filter(s=>s.done).length,0),total=a.entries.reduce((n,en)=>n+en.sets.length,0);
   let h=`<div class="panel live"><div><div class="small muted">訓練中 · ${a.free?'自己挑的動作':GOALS[a.goal]||''}</div><div><span class="big" id="mins">${mins}</span> 分鐘 · <span class="num" style="font-size:20px">${doneSets}/${total}</span> 組</div></div>
     ${a.occ.length?`<div class="small"><span class="muted">有人在用：</span><span class="occ" style="display:inline-flex">${a.occ.map(q=>`<button type="button" data-act="unocc" data-q="${q}" aria-pressed="true" aria-label="取消標記 ${EQ[q]}">${EQ[q]} ✕</button>`).join('')}</span></div>`:''}</div><div class="stack" style="margin-top:12px">`;
   if(!a.entries.length)h+=`${say('tired',fun(FUN.empty,'w'))}<div class="notice">按「＋ 加一個動作」挑今天要做的，重量會帶入你上次的紀錄。</div>`;
+  h+=warmCard(a);
   h+=a.entries.map((en,i)=>{const e=BYID[en.id],allDone=en.sets.length&&en.sets.every(s=>s.done),busy=e.eq.some(q=>a.occ.includes(q));
     return`<article class="ex${allDone?' done':''}" id="ex-${i}"><div class="ex-head"><div><h3>${esc(e.n)}</h3>${eqLine(e)}</div><span class="badge">${allDone?'完成':en.sets.filter(s=>s.done).length+'/'+en.sets.length}</span>${delBtn(e,i,'active')}</div>
       ${delArm===i?`<div class="confirm"><span>這個動作已經記錄 ${en.sets.filter(s=>s.done).length} 組，刪掉就不會存進紀錄。</span><button class="btn sm" type="button" data-act="del" data-i="${i}" data-where="active" data-force="1">刪除</button><button class="btn sm ghost" type="button" data-act="del-cancel">不要</button></div>`:''}
       ${allDone?'':figure(e)+(e.cue?`<p class="cue">${esc(e.cue)}</p>`:'')+rxBox(e,en)+lvlPicker(en,i,'active')}
       ${busy&&!allDone?`<div class="notice">這個動作用的器材被標記為有人在用。</div>`:''}
       <div class="sets">${en.sets.map((s,j)=>setRow(e,en,i,j,s)).join('')}</div>
-      <div class="ex-actions"><button class="btn sm" type="button" data-act="addset" data-i="${i}">＋ 加一組</button><button class="btn sm" type="button" data-act="swap" data-i="${i}" data-where="active">有人在用，換一個</button></div><div class="ex-more">${unitBtn(e)}${videoLink(e)}</div></article>`}).join('');
+      ${painAt===i?painCard(en,i):''}<div class="ex-actions"><button class="btn sm" type="button" data-act="addset" data-i="${i}">＋ 加一組</button><button class="btn sm" type="button" data-act="swap" data-i="${i}" data-where="active">有人在用，換一個</button></div><div class="ex-more">${unitBtn(e)}${videoLink(e)}<button class="btn link" type="button" data-act="pain" data-i="${i}">會痛？</button></div></article>`}).join('');
   const left=total-doneSets;
   h+=`<button class="btn" type="button" data-act="add-open" data-where="active">＋ 加一個動作</button></div><div class="stack" style="margin-top:16px">${a.confirmEnd?`<div class="confirm"><span>還有 ${left} 組沒打勾，沒打勾的組不會存進紀錄。</span><button class="btn sm" type="button" data-act="finish" data-force="1">仍要結束</button><button class="btn sm ghost" type="button" data-act="cancel-end">繼續練</button></div>`:`<button class="btn primary" type="button" data-act="finish">結束訓練</button>`}
    ${a.confirmQuit?`<div class="confirm"><span>放棄這次訓練？已記錄的組數也會刪除。</span><button class="btn sm" type="button" data-act="quit" data-force="1">放棄</button><button class="btn sm ghost" type="button" data-act="cancel-quit">不要</button></div>`:`<button class="btn link" type="button" data-act="quit">放棄這次訓練</button>`}</div>`;
@@ -1046,8 +1074,10 @@ function renderWorkout(){
 function setRow(e,en,i,j,s){const isBw=e.unit==='bw'||e.unit==='sec',ru=e.unit==='sec'?'秒':'下',wu=e.lb?'磅':'kg';
   const w=isBw?`<div class="step bw">自身體重</div>`:`<div class="step"><button type="button" data-act="bump" data-i="${i}" data-j="${j}" data-f="w" data-d="-1" aria-label="減重量">−</button><label><input id="w-${i}-${j}" inputmode="decimal" type="number" step="0.5" min="0" data-i="${i}" data-j="${j}" data-f="w" value="${s.w==null?'':showW(e,s.w)}" placeholder="?" aria-label="第 ${j+1} 組重量"><small>${wu}</small></label><button type="button" data-act="bump" data-i="${i}" data-j="${j}" data-f="w" data-d="1" aria-label="加重量">＋</button></div>`;
   let row=`<div class="set${s.done?' isdone':''}"><span class="idx">${j+1}</span>${w}<div class="step"><button type="button" data-act="bump" data-i="${i}" data-j="${j}" data-f="r" data-d="-1" aria-label="減次數">−</button><label><input id="r-${i}-${j}" inputmode="numeric" type="number" min="0" data-i="${i}" data-j="${j}" data-f="r" value="${s.r==null?'':s.r}" aria-label="第 ${j+1} 組次數"><small>${ru}</small></label><button type="button" data-act="bump" data-i="${i}" data-j="${j}" data-f="r" data-d="1" aria-label="加次數">＋</button></div><button type="button" class="tick" data-act="tick" data-i="${i}" data-j="${j}" aria-pressed="${s.done}" aria-label="第 ${j+1} 組完成">✓</button></div>`;
-  if(s.done)row+=`<div class="feel" role="group" aria-label="第 ${j+1} 組的感覺">${S.rpe?`<span>RPE</span>${Object.entries(RPE).map(([k,t])=>`<button type="button" data-act="feel" data-i="${i}" data-j="${j}" data-v="${k}" aria-pressed="${s.rpe===+k}" aria-label="RPE ${k}，${t}">${k}</button>`).join('')}<small>${s.rpe?RPE[s.rpe]:'6 很輕鬆，10 到極限'}</small>`
-    :`<span>這組感覺</span>${Object.entries(FEEL).map(([k,t])=>`<button type="button" data-act="feel" data-i="${i}" data-j="${j}" data-v="${k}" aria-pressed="${s.f===k}">${t}</button>`).join('')}`}</div>`;
+  // 最近做完、還沒回報的那組，把每個選項的標準寫出來
+  const ask=!S.rpe&&s.done&&!s.f&&!en.sets.slice(j+1).some(q=>q.done);
+  if(s.done)row+=`<div class="feel${ask?' ask':''}" role="group" aria-label="第 ${j+1} 組的感覺">${S.rpe?`<span>RPE</span>${Object.entries(RPE).map(([k,t])=>`<button type="button" data-act="feel" data-i="${i}" data-j="${j}" data-v="${k}" aria-pressed="${s.rpe===+k}" aria-label="RPE ${k}，${t}">${k}</button>`).join('')}<small>${s.rpe?RPE[s.rpe]:'6 很輕鬆，10 到極限'}</small>`
+    :`<span>${ask?'做完這組覺得？':'這組感覺'}</span>${Object.entries(FEEL).map(([k,t])=>`<button type="button" data-act="feel" data-i="${i}" data-j="${j}" data-v="${k}" aria-pressed="${s.f===k}">${t}${ask?`<em>${(e.unit==='sec'?FEELS:FEELH)[k]}</em>`:''}</button>`).join('')}`}</div>`;
   return row}
 
 function renderSummary(){const h=S.history.find(x=>x.id===S.summary);if(!h){S.summary=null;return renderToday()}
@@ -1070,7 +1100,7 @@ function renderLog(){const list=[...S.history].sort((a,b)=>b.t-a.t),wd='日一�
   let h=`<h2>訓練紀錄 · ${list.length} 次</h2>`;
   if(!list.length)h+=`${say('tired',fun(FUN.empty,'log'))}<div class="panel"><p>到「今天」產生課表，練完按「結束訓練」就會存在這裡。</p></div>`;
   h+=`<div class="stack">`+list.map(x=>{const d=new Date(x.t),k=recKey(x);if(ed&&ed.k===k)return editCard();
-    return`<article class="panel log-item"><div class="ex-head"><div><h3>${d.getMonth()+1}/${d.getDate()}（${wd[d.getDay()]}）</h3><div class="rx">${x.ms.map(m=>MUS[m]).join('、')}${GOALS[x.goal]?' · '+GOALS[x.goal]:''}</div></div><div class="row log-act"><button class="btn sm" type="button" data-act="log-edit" data-k="${esc(k)}">編輯</button><button class="btn sm ghost" type="button" data-act="log-del" data-k="${esc(k)}">刪除</button></div></div>
+    return`<article class="panel log-item"><div class="ex-head"><div><h3>${d.getMonth()+1}/${d.getDate()}（${wd[d.getDay()]}）</h3><div class="rx">${trainedMs(x.entries).map(m=>MUS[m]).join('、')}${GOALS[x.goal]?' · '+GOALS[x.goal]:''}</div></div><div class="row log-act"><button class="btn sm" type="button" data-act="log-edit" data-k="${esc(k)}">編輯</button><button class="btn sm ghost" type="button" data-act="log-del" data-k="${esc(k)}">刪除</button></div></div>
     ${delRec===k?`<div class="confirm"><span>刪除這次訓練？無法復原，統計也會跟著改。</span><button class="btn sm" type="button" data-act="log-del" data-k="${esc(k)}" data-force="1">刪除</button><button class="btn sm ghost" type="button" data-act="log-del-cancel">不要</button></div>`:''}
     ${x.entries.map(en=>{const e=BYID[en.id];if(!e)return'';return`<div class="log-ex"><span>${esc(e.n)}</span><span>${en.sets.map(s=>(isBwE(e)?s.r+(e.unit==='sec'?'s':''):showW(e,s.w)+(e.lb?'磅':'')+'×'+s.r)+feelTag(s)).join(' ')}</span></div>`}).join('')}</article>`}).join('')+`</div>`;
   if(list.length)h+=`<p class="small muted" style="margin-top:8px">「·輕」「·重」「·RPE」是你當組回報的感覺，會影響下次的重量建議。</p>`;
@@ -1097,7 +1127,7 @@ function saveEdit(){const x=ed.rec;
   x.entries=x.entries.filter(en=>en.sets.length);
   if(!x.entries.length){toast('沒有任何一組；要刪掉這次訓練請按「刪除」');render();return}
   if(x.t>Date.now()){toast('日期不能是未來');return}
-  x.ms=[...new Set(x.entries.map(en=>BYID[en.id]&&BYID[en.id].m).filter(Boolean))];
+  x.ms=trainedMs(x.entries);
   S.history=S.history.map(h=>recKey(h)===ed.k?x:h);ed=null;refreshDraft();toast('已儲存');save();render()}
 
 /* ───── 統計 ───── */
@@ -1141,7 +1171,7 @@ function lineChart(e,ps){const bw=isBwE(e),u=v=>bw?v:e.lb?v*Logic.LB:v,unit=bw?(
 function renderMe(){const p=P(),on=Object.keys(EQ).filter(k=>S.gym[k]).length;
   const goalT=GOALS[p.goal],freqT=p.freq>=4?'4 次以上':p.freq===3?'3 次':'1–2 次';
   const todo=todoQs(),df=k=>todo.includes(k)?' <small class="muted">預設</small>':'',mine=S.custom.filter(c=>!c.hidden);
-  let h=`<h2>我的設定</h2><div class="panel stack"><dl class="kvs" style="margin:0"><div><dt>重訓經驗</dt><dd>${EXP[p.exp]}${df('exp')}</dd></div><div><dt>每週</dt><dd>${freqT}${df('freq')}</dd></div><div><dt>每次</dt><dd>${p.time} 分鐘${df('time')}</dd></div><div><dt>目標</dt><dd>${goalT}${df('goal')}</dd></div><div><dt>力量自評</dt><dd>${LV[p.strength]}${df('strength')}</dd></div><div><dt>性別／年齡</dt><dd>${SEXT[p.sex]||'—'}／${AGET[p.age]||'—'}</dd></div><div><dt>身高／體重</dt><dd>${p.h?p.h+' 公分':'—'}／${p.bw?p.bw+' 公斤':'—'}</dd></div></dl>
+  let h=`<h2>我的設定</h2><div class="panel stack"><dl class="kvs" style="margin:0"><div><dt>重訓經驗</dt><dd>${EXP[p.exp]}${df('exp')}</dd></div><div><dt>每週</dt><dd>${freqT}${df('freq')}</dd></div><div><dt>每次</dt><dd>${p.time} 分鐘${df('time')}</dd></div><div><dt>目標</dt><dd>${goalT}${df('goal')}</dd></div><div><dt>力量自評</dt><dd>${STR[p.strength]}${df('strength')}</dd></div><div><dt>性別／年齡</dt><dd>${SEXT[p.sex]||'—'}／${AGET[p.age]||'—'}</dd></div><div><dt>身高／體重</dt><dd>${p.h?p.h+' 公分':'—'}／${p.bw?p.bw+' 公斤':'—'}</dd></div></dl>
    ${todo.length?`<button class="btn primary" type="button" data-act="ob-resume">繼續填，還有 ${todo.length} 題</button>`:''}<button class="btn" type="button" data-act="ob-redo">重新回答問卷</button></div>
   <h2>每組的感覺怎麼記</h2><div class="panel stack"><div class="seg" role="group" aria-label="每組的感覺怎麼記">${[['','太輕／剛好／太重'],['1','RPE 6–10']].map(([v,t])=>`<button type="button" data-act="rpe" data-v="${v}" aria-pressed="${!!S.rpe===!!v}">${t}</button>`).join('')}</div><p class="small muted">${S.rpe?'RPE 是自覺強度：10 是到極限，9 是還能再做 1 下，8 是 2 下。系統會盡量讓你落在 7–9；6 會加重，10 會減重。':'練得比較久、想記得更細，可以改用 RPE（自覺強度）。'}</p></div>
   <h2>在哪裡練</h2><div class="panel stack"><div class="seg" role="group" aria-label="在哪裡練">${[['ntu','台大健身中心'],['other','其他健身房']].map(([v,t])=>`<button type="button" data-act="loc" data-v="${v}" aria-pressed="${loc()===v}">${t}</button>`).join('')}</div><p class="small muted">${loc()==='ntu'?'首頁會顯示台大即時人數與熱度圖，機器重量照現場配重片上的數字建議。':'首頁不顯示台大人數，重量都用公斤。'}</p></div>
@@ -1158,10 +1188,10 @@ function render(){const ob=!S.profile&&!S.obSkipped;document.getElementById('tab
 
 /* ───── 換動作面板 ───── */
 let sheetCtx=null;
-function openSwap(where,i){const list=where==='draft'?S.draft.items:S.active.entries,en=list[i],e=BYID[en.id];
+function openSwap(where,i,pain){const list=where==='draft'?S.draft.items:S.active.entries,en=list[i],e=BYID[en.id];
   const occ=where==='active'?[...S.active.occ]:[];
-  if(where==='active'&&e.eq.length&&!e.eq.some(q=>occ.includes(q)))occ.push(e.eq.find(q=>q!=='bench'&&q!=='barbell')||e.eq[0]);
-  sheetCtx={where,i,occ};drawSheet();document.getElementById('sheet').hidden=false;setTimeout(()=>{const f=document.querySelector('#sheetIn .alt');f&&f.focus()},30)}
+  if(where==='active'&&!pain&&e.eq.length&&!e.eq.some(q=>occ.includes(q)))occ.push(e.eq.find(q=>q!=='bench'&&q!=='barbell')||e.eq[0]);
+  sheetCtx={where,i,occ,pain};drawSheet();document.getElementById('sheet').hidden=false;setTimeout(()=>{const f=document.querySelector('#sheetIn .alt');f&&f.focus()},30)}
 // 加動作：上排選部位，下面列出這個部位可用、還沒在課表裡的動作
 const listOf=where=>where==='draft'?S.draft.items:where==='log'?ed.rec.entries:S.active.entries;
 function openAdd(where){const ms=where==='draft'?S.draftMs||[]:where==='log'?ed.rec.ms:S.active.ms||[];sheetCtx={where,add:true,added:0,m:ms[ms.length-1]||S.sel[0]||'chest'};drawSheet();document.getElementById('sheet').hidden=false}
@@ -1180,11 +1210,11 @@ function drawNew(){const c=sheetCtx;
    <div class="field"><span>主要練哪裡</span><div class="names">${MUS_ORDER.map(k=>`<button type="button" class="nm" data-act="add-mus" data-m="${k}" aria-pressed="${k===c.m}">${MUS[k]}</button>`).join('')}</div></div>
    <div class="field"><span>要記什麼</span><div class="names">${Object.entries(CXU).map(([k,t])=>`<button type="button" class="nm" data-act="cx-unit" data-v="${k}" aria-pressed="${k===c.nu}">${k==='kg'||k==='each'?t+' × 次數':t}</button>`).join('')}</div></div>
    <button class="btn primary" type="button" data-act="cx-save">新增並加入</button>`}
-function drawSheet(){if(sheetCtx.add)return drawAdd();document.getElementById('sheetIn').setAttribute('aria-label','換動作');const {where,i,occ}=sheetCtx,list=where==='draft'?S.draft.items:S.active.entries,e=BYID[list[i].id];
-  const cand=alts(e,occ,list.map(x=>x.id));
-  document.getElementById('sheetIn').innerHTML=`<div class="ex-head"><div><div class="small muted">${where==='active'?'有人在用，換一個':'換一個動作'}</div><h3>${esc(e.n)} → 同樣練${MUS[e.m]}</h3></div><button class="btn sm ghost" type="button" data-act="close-sheet">關閉</button></div>
-   ${where==='active'&&e.eq.length?`<div class="stack" style="gap:6px"><span class="small muted">哪個器材有人在用？點一下切換</span><div class="occ">${e.eq.map(q=>`<button type="button" data-act="occ" data-q="${q}" aria-pressed="${occ.includes(q)}">${EQ[q]}</button>`).join('')}</div></div>`:''}
-   <div class="stack">${cand.length?cand.map(x=>`<button type="button" class="alt" data-act="pick" data-id="${x.id}">${figure(x)}<b>${esc(x.n)}</b><span class="why">${x.pat===e.pat?'相同動作模式':'換個角度練'} · ${x.eq.length?'用'+x.eq.map(q=>EQ[q]).join('＋'):'徒手'}${lastSets(x.id)?' · 你做過':''}</span><span class="eqs">${eqChips(x)}</span></button>`).join(''):`<div class="notice">沒有其他可用的${MUS[e.m]}動作了。可以等一下，或到「設定」確認器材清單。</div>`}</div>`}
+function drawSheet(){if(sheetCtx.add)return drawAdd();document.getElementById('sheetIn').setAttribute('aria-label','換動作');const {where,i,occ,pain}=sheetCtx,list=where==='draft'?S.draft.items:S.active.entries,e=BYID[list[i].id];
+  const cand=alts(e,occ,list.map(x=>x.id),pain);
+  document.getElementById('sheetIn').innerHTML=`<div class="ex-head"><div><div class="small muted">${where==='active'&&!pain?'有人在用，換一個':'換一個動作'}</div><h3>${esc(e.n)} → 同樣練${MUS[e.m]}</h3></div><button class="btn sm ghost" type="button" data-act="close-sheet">關閉</button></div>
+   ${pain?'<div class="notice">先用很輕的重量試。一樣會痛，今天就不要練這個部位。</div>':where==='active'&&e.eq.length?`<div class="stack" style="gap:6px"><span class="small muted">哪個器材有人在用？點一下切換</span><div class="occ">${e.eq.map(q=>`<button type="button" data-act="occ" data-q="${q}" aria-pressed="${occ.includes(q)}">${EQ[q]}</button>`).join('')}</div></div>`:''}
+   <div class="stack">${cand.length?cand.map(x=>`<button type="button" class="alt" data-act="pick" data-id="${x.id}">${figure(x)}<b>${esc(x.n)}</b><span class="why">${x.pat===e.pat?'相同動作模式':'換個角度練'} · ${x.eq.length?'用'+x.eq.map(q=>EQ[q]).join('＋'):'徒手'}${lastSets(x.id)?' · 你做過':''}</span><span class="eqs">${eqChips(x)}</span></button>`).join(''):`<div class="notice">沒有可以代替${esc(e.n)}的動作了。可以先做下一個，或到「設定」確認器材清單。</div>`}</div>`}
 function keepName(){const el=document.getElementById('cx-name');if(el&&sheetCtx.nw)sheetCtx.nn=el.value}
 function closeSheet(){document.getElementById('sheet').hidden=true;sheetCtx=null}
 
@@ -1200,7 +1230,7 @@ let wake=null;async function keepAwake(){try{wake=await navigator.wakeLock.reque
 
 /* ───── 事件 ───── */
 function finishWorkout(){const a=S.active,entries=a.entries.map(en=>({id:en.id,sets:en.sets.filter(s=>s.done&&s.r>0).map(s=>({w:+s.w||0,r:+s.r,f:s.f||null,...(s.rpe?{rpe:s.rpe}:{})}))})).filter(en=>en.sets.length);
-  const rec={id:'w'+a.start,t:a.start,end:Date.now(),ms:a.ms,goal:a.goal,entries};
+  const rec={id:'w'+a.start,t:a.start,end:Date.now(),ms:trainedMs(entries),goal:a.goal,entries};
   if(entries.length){S.history.push(rec);S.summary=rec.id}else toast('沒有打勾的組，這次不存紀錄');
   S.active=null;S.draft=null;stopRest();try{wake&&wake.release()}catch(e){}save();render();scrollTo(0,0)}
 // 第 j 組回報感覺後，調整後面還沒做的組。q.b 記住調整前的數字，改變心意或改了這組的重量時可以重算
@@ -1251,6 +1281,11 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
   else if(act==='occ'){const o=sheetCtx.occ,k=o.indexOf(d.q);if(k>=0)o.splice(k,1);else o.push(d.q);drawSheet();return}
   else if(act==='close-sheet'){const added=sheetCtx&&sheetCtx.added;closeSheet();if(S.draft&&!S.draft.items.length){S.draft=null;save();render()}if(added){const el=document.querySelectorAll('article.ex');el.length&&el[el.length-1].scrollIntoView({block:'center'})}return}
   else if(act==='free'){S.active={start:Date.now(),goal:P().goal,ms:[],entries:[],occ:[],free:true};S.draft=null;delArm=-1;keepAwake();save();render();scrollTo(0,0);openAdd('active');return}
+  else if(act==='warm'){S.active.warm=true;toast('開始第一組吧，慢慢來','go')}
+  else if(act==='pain'){painAt=painAt===+d.i?-1:+d.i}
+  else if(act==='pain-cancel'){painAt=-1}
+  else if(act==='pain-swap'){openSwap('active',+d.i,true);return}
+  else if(act==='pain-stop'){const en=S.active.entries[+d.i];painAt=-1;en.sets=en.sets.filter(s=>s.done);en.note=null;if(!en.sets.length)removeEntry('active',+d.i);toast('好，今天不做 '+BYID[en.id].n)}
   else if(act==='del-cancel'){delArm=-1}
   else if(act==='del'){const i=+d.i,draft=d.where==='draft',list=draft?S.draft.items:S.active.entries,en=list[i];
     if(!draft&&en.sets.some(s=>s.done)&&!d.force){delArm=i;render();return}
@@ -1279,10 +1314,11 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
   else if(act==='unit'){const e=BYID[d.id];S.units=S.units||{};S.units[e.id]=e.lb?'kg':'lb';applyLoc();
     for(const en of [...(S.draft?S.draft.items:[]),...(S.active?S.active.entries:[])])if(en.id===e.id){const old=en.sg.w;en.sg=suggest(e,en.rx,en.lvl);en.note=null;for(const s of en.sets)if(!s.done&&s.w!=null)s.w=s.w===old?en.sg.w:Logic.snapW(e,s.w)}
     toast(e.n+' 改用'+(e.lb?'磅':'公斤'))}
-  else if(act==='pick'){const {where,i,occ}=sheetCtx,e=BYID[d.id];
+  else if(act==='pick'){const {where,i,occ,pain}=sheetCtx,e=BYID[d.id];
     if(where==='draft'){S.draft.items[i]=mkEntry(e,null,S.draft.items[i].extra)}
-    else{const a=S.active,old=a.entries[i];a.occ=[...new Set(occ)];const ne=mkEntry(e,null,old.extra);if(old.sets.some(s=>s.done)){old.sets=old.sets.filter(s=>s.done);a.entries.splice(i+1,0,ne)}else a.entries[i]=ne}
-    closeSheet();toast('換成 '+e.n);save();render();return}
+    else{const a=S.active,old=a.entries[i];a.occ=[...new Set(occ)];const ne=mkEntry(e,pain?'low':null,old.extra);   // 因為會痛而換的，先從輕的開始
+      if(old.sets.some(s=>s.done)){old.sets=old.sets.filter(s=>s.done);a.entries.splice(i+1,0,ne)}else a.entries[i]=ne}
+    painAt=-1;closeSheet();toast('換成 '+e.n);save();render();return}
   else if(act==='unocc'){S.active.occ=S.active.occ.filter(q=>q!==d.q)}
   else if(act==='bump'){const en=S.active.entries[+d.i],s=en.sets[+d.j],e=BYID[en.id],k=d.f==='w'?'w':'r',old=s[k];
     // 後面還沒做、而且和這組原本一樣的組，跟著改，不用每組都調一次
@@ -1300,7 +1336,8 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
   else if(act==='cancel-end'){S.active.confirmEnd=false}
   else if(act==='quit'){if(!d.force){S.active.confirmQuit=true;render();return}S.active=null;stopRest();toast('已放棄這次訓練')}
   else if(act==='cancel-quit'){S.active.confirmQuit=false}
-  else if(act==='done-summary'){S.summary=null;S.sel=[];S.selCleared=false}
+  else if(act==='rest-go'){restGo=true;S.sel=[];S.selCleared=true}
+  else if(act==='done-summary'){restGo=false;S.summary=null;S.sel=[];S.selCleared=false}
   else if(act==='rest-add'){if(rest){rest.end+=30000;rest.total+=30;tickRest()}return}
   else if(act==='rest-skip'){stopRest();return}
   else if(act==='reset'){if(!d.force){S.confirmClear=true;render();return}stopRest();S=defaults();S.history=[];ed=null;syncCustom();save();toast('已全部刪除');render();scrollTo(0,0);return}

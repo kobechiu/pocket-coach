@@ -246,3 +246,22 @@ test('最佳紀錄：先比重量再比次數；第一次做和打平都不算�
   assert.deepStrictEqual(Logic.newPrs(hist, hist[1]), ['a']);
   assert.deepStrictEqual(Logic.newPrs(hist, hist[2]), []);
 });
+
+test('休息日：全身剛練完要休息，42 小時後可以再練', () => {
+  const H = 36e5, now = 1e12, pool = ['quads', 'chest', 'back', 'posterior', 'shoulders'];
+  const all = h => Object.fromEntries(pool.map(m => [m, now - h * H]));
+  assert.equal(Logic.restUntil(pool, all(20), now, 3), now + 22 * H);
+  assert.equal(Logic.restUntil(pool, all(43), now, 3), null);
+  assert.equal(Logic.restUntil(pool, {}, now, 3), null);                                  // 還沒練過
+  assert.equal(Logic.restUntil(pool, { chest: now - H, back: now - H }, now, 3), null);   // 還有 3 個部位可以練
+  assert.equal(Logic.restUntil(pool, { chest: now - H, back: now - 2 * H, quads: now - 3 * H }, now, 3), now + 39 * H);
+});
+
+test('訓練完成頁用「這次／下次」，動作卡片的理由用「上次」', () => {
+  const e = { id: 'chestpress', m: 'chest', eq: ['chestpress'], unit: 'kg', inc: 2.5, st: 25 };
+  const r = { sets: 3, lo: 8, hi: 12, rest: 90 };
+  for (const [f, reps] of [['heavy', 8], ['light', 8], ['ok', 8], [null, 12]]) {
+    const g = Logic.suggest(e, r, 'mid', { t: 0, sets: Array(3).fill({ w: 10, r: reps, f }) }, 0, {});
+    assert.match(g.txt, /下次/); assert.doesNotMatch(g.txt, /上次/); assert.match(g.why, /上次/);
+  }
+});

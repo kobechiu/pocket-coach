@@ -91,7 +91,7 @@
     return { w, reps: null, cls, why: `剛才那組${feel}`, txt: `剛才那組${feel}，接下來改成 ${wTxt(e, w)}。` };
   }
 
-  // txt 是完整的一句話（含重量）；why 是短的理由，給已經用大字顯示重量的動作卡片用
+  // why 是短的理由，給動作卡片用（站在「今天要練」的角度：上次…）；txt 是完整的一句話，給訓練完成頁用（這次…，下次…）
   function suggest(e, r, lvl, last, bodyWeight, who) {
     const u = e.unit === 'sec' ? '秒' : '下';
     const bw = e.unit === 'bw' || e.unit === 'sec';
@@ -112,8 +112,8 @@
     const allTop = last.sets.length >= 2 && last.sets.every(s => s.r >= r.hi);
 
     if (bw) {
-      if (heavy > fs.length / 2) return { w: 0, reps: Math.max(r.lo - 2, 3), cls: 'down', why: '上次覺得太吃力', txt: `上次覺得太吃力，這次先做 ${Math.max(r.lo - 2, 3)} ${u}。` };
-      return { w: 0, reps: Math.min(top + 1, r.hi + 5), cls: allTop || light ? 'up' : '', why: `上次最多 ${top} ${u}`, txt: `上次最多 ${top} ${u}，這次試著多 1 ${u}。` };
+      if (heavy > fs.length / 2) return { w: 0, reps: Math.max(r.lo - 2, 3), cls: 'down', why: '上次覺得太吃力', txt: `這次覺得太吃力，下次先做 ${Math.max(r.lo - 2, 3)} ${u}。` };
+      return { w: 0, reps: Math.min(top + 1, r.hi + 5), cls: allTop || light ? 'up' : '', why: `上次最多 ${top} ${u}`, txt: `這次最多 ${top} ${u}，下次試著多 1 ${u}。` };
     }
     if (heavy) {
       const hw = Math.min(...last.sets.filter(s => s.f === 'heavy').map(s => s.w || 0));   // 覺得太重的重量裡最輕的
@@ -124,20 +124,28 @@
         const nw = later.length ? snapW(e, Math.max(...later.map(s => s.w))) : stepW(e, snapW(e, hw), -1);
         if (nw >= hw) {
           const reps = Math.max(3, r.lo - 2);
-          return { w: nw, reps, cls: 'down', why: '上次太重，但這已經是最輕的；還是太重就換一個', txt: `上次覺得太重，但 ${wTxt(e, nw)} 已經是最輕的，這次先做 ${reps} 下；還是太重就換一個動作。` };
+          return { w: nw, reps, cls: 'down', why: '上次太重，但這已經是最輕的；還是太重就換一個', txt: `這次覺得太重，但 ${wTxt(e, nw)} 已經是最輕的，下次先做 ${reps} 下；還是太重就換一個動作。` };
         }
-        return { w: nw, reps: r.lo, cls: 'down', why: `上次 ${wTxt(e, hw)} 覺得太重`, txt: `上次 ${wTxt(e, hw)} 覺得太重，這次用 ${wTxt(e, nw)}，先把動作做穩。` };
+        return { w: nw, reps: r.lo, cls: 'down', why: `上次 ${wTxt(e, hw)} 覺得太重`, txt: `這次 ${wTxt(e, hw)} 覺得太重，下次用 ${wTxt(e, nw)}，先把動作做穩。` };
       }
     }
     if (allTop || (fs.length && light > fs.length / 2)) {
       const nw = stepW(e, w, 1);
-      return { w: nw, reps: r.lo, cls: 'up', why: allTop ? `上次每組都做到 ${r.hi} 下` : '上次覺得太輕', txt: `上次${allTop ? `每組都做到 ${r.hi} 下` : '多數組覺得太輕'}，加到 ${wTxt(e, nw)}。` };
+      return { w: nw, reps: r.lo, cls: 'up', why: allTop ? `上次每組都做到 ${r.hi} 下` : '上次覺得太輕', txt: `這次${allTop ? `每組都做到 ${r.hi} 下` : '多數組覺得太輕'}，下次加到 ${wTxt(e, nw)}。` };
     }
-    return { w, reps: Math.min(r.hi, top), cls: '', why: `上次最多 ${top} 下，這次試著多 1 下`, txt: `維持 ${wTxt(e, w)}，每組試著比上次多做 1 下（上次最多 ${top} 下）。` };
+    return { w, reps: Math.min(r.hi, top), cls: '', why: `上次最多 ${top} 下，這次試著多 1 下`, txt: `下次維持 ${wTxt(e, w)}，每組試著多做 1 下（這次最多 ${top} 下）。` };
   }
 
   function recoveryStatus(hoursAgo) {
     return hoursAgo < 48 ? 'fresh' : hoursAgo < 72 ? 'mid' : 'ready';
+  }
+
+  // 該不該休息：pool 是今天輪到的部位，last 是各部位上次練的時間，至少要 need 個部位恢復才建議練。
+  // 回傳可以再練的時間；不用休息就回傳 null。用 42 小時而不是 48，隔兩天在差不多時間來練才不會被擋
+  const REST_H = 42;
+  function restUntil(pool, last, now, need) {
+    const at = pool.map(m => last[m] ? last[m] + REST_H * 36e5 : 0).sort((a, b) => a - b)[need - 1] || 0;
+    return at > now ? at : null;
   }
 
   /* ───── 統計：history 是訓練紀錄，byId 是動作資料 ───── */
@@ -212,7 +220,7 @@
     return Object.keys(now).filter(id => old[id] && better(now[id], old[id]));
   }
 
-  const Logic = { rx, minW, snapW, stepW, startW, whoM, suggest, rpeFeel, afterSet, recoveryStatus, weekStart, e1rm, weekStats, exSeries, prs, newPrs, wTxt, LB };
+  const Logic = { rx, minW, snapW, stepW, startW, whoM, suggest, rpeFeel, afterSet, recoveryStatus, REST_H, restUntil, weekStart, e1rm, weekStats, exSeries, prs, newPrs, wTxt, LB };
   if (typeof module !== 'undefined') module.exports = Logic; // 給 Node.js 測試用
   else root.Logic = Logic;                                   // 給瀏覽器用
 })(this);
