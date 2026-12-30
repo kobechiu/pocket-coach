@@ -109,12 +109,20 @@ p{margin:0}
 .hero-copy h1{font-size:30px}
 .hero-copy ul{margin:0;padding-left:1.2em;color:var(--muted);font-size:14.5px;display:grid;gap:4px}
 /* 台大人數 */
-.crowd{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;align-items:center}
-.crowd .big{font-family:var(--f-num);font-weight:700;font-size:44px;line-height:.95}
-.crowd .lv{display:inline-block;font-size:12.5px;font-weight:700;border-radius:999px;padding:2px 10px;color:var(--surface)}
+.crowd-row{width:100%;display:flex;flex-wrap:wrap;align-items:center;gap:10px;text-align:left;padding:10px 14px;min-height:60px}
+.crowd-now{flex:1;min-width:0;display:grid}
+.crowd-row .coach{flex:0 0 100%;margin:0}
+.crowd-now.shut{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:10px}
+.crowd-now.shut small:first-child{flex:0 0 100%}
+.crowd-now.shut small:last-child{font-size:14px;font-weight:700;color:var(--ink)}
+.crowd-row small{font-size:12.5px;color:var(--muted)}
+.crowd-row b{font-size:19px;line-height:1.35;display:flex;align-items:center;gap:8px}
+.crowd-row .lv{font-style:normal;font-size:12.5px;font-weight:700;line-height:1.5;border-radius:999px;padding:1px 10px;color:var(--surface)}
+.crowd-row.stale b{opacity:.5}
 .lv.low{background:var(--ok)} .lv.mid{background:var(--warn)} .lv.high{background:var(--tired)}
-.crowd svg{grid-column:1/-1;width:100%;height:auto;display:block}
-.crowd svg text{fill:var(--muted);font-size:9px;font-family:var(--f-body)}
+.crowd-more{flex:none;font-size:13px;color:var(--muted)}
+.crowd-more i{font-style:normal;font-size:17px;margin-left:4px}
+.crowd-src{margin:8px 2px 0;font-size:12px;line-height:1.6}
 /* 身體圖 */
 .map svg{width:100%;max-width:380px;height:auto;margin:0 auto;display:block}
 .map .mz{cursor:pointer;stroke:var(--surface);stroke-width:1;stroke-linejoin:round;opacity:.55;transition:opacity .15s}
@@ -165,8 +173,6 @@ p{margin:0}
 .rx .num{font-size:16px;color:var(--ink)}
 .sugg{font-size:13.5px;background:var(--sunk);border-radius:9px;padding:7px 10px;line-height:1.5}
 .sugg.up{box-shadow:inset 3px 0 0 var(--ok)} .sugg.down{box-shadow:inset 3px 0 0 var(--warn)}
-.lvl{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
-.lvl .seg{flex:1;min-width:170px}
 .eqs{display:flex;gap:5px;flex-wrap:wrap}
 .eq{font-size:11.5px;border:1px solid var(--line);border-radius:6px;padding:1px 7px;color:var(--muted)}
 .eq.busy{border-color:var(--tired);color:var(--tired);text-decoration:line-through}
@@ -177,7 +183,7 @@ p{margin:0}
 .free .btn{flex:none}
 .badge{flex:none;font-size:11.5px;font-weight:700;border-radius:6px;padding:2px 7px;background:var(--sunk);color:var(--muted)}
 .cue{font-size:15px;font-weight:500;line-height:1.5;color:var(--ink);padding-left:10px;border-left:3px solid var(--accent)}
-.rxs{display:grid;grid-template-columns:1.7fr .7fr 1fr .9fr;background:var(--sunk);border-radius:11px;padding:10px 4px 9px;row-gap:7px;text-align:center}
+.rxs{width:100%;border:0;color:inherit;display:grid;grid-template-columns:1.7fr .7fr 1fr .9fr;background:var(--sunk);border-radius:11px;padding:10px 4px 9px;row-gap:7px;text-align:center}
 .rxs>div{min-width:0;display:flex;flex-direction:column;justify-content:flex-end}
 .rxs>div+div{border-left:1px solid var(--line)}
 .rxs b{font-family:var(--f-num);font-weight:700;font-size:23px;line-height:1.15;white-space:nowrap}
@@ -340,12 +346,6 @@ p{margin:0}
 .go-tip .go-row em { font-style: normal; font-size: 12.5px; color: var(--muted); width: 2.5em; }
 .go-tip .go-row b { font-variant-numeric: tabular-nums; }
 .go-tip .go-row small { margin-left: auto; font-size: 12.5px; color: var(--ink); }
-
-/* 閉館時取代人數的大字 */
-.crowd .big.shut {
-  font-family: var(--f-body);
-  font-size: 24px;
-}
 
 /* 熱度圖整體 */
 .heat {
@@ -553,6 +553,11 @@ p{margin:0}
 .feel.ask span{grid-column:1/-1;font-size:13px;font-weight:700;color:var(--ink)}
 .feel.ask button{min-height:58px;padding:6px 4px;font-size:15px}
 .feel em{display:block;font-style:normal;font-weight:400;font-size:12px;line-height:1.35;color:var(--muted);margin-top:2px}
+/* 數字說明 */
+.rx-help{border:1px solid var(--rest);border-radius:11px;padding:12px}
+.rx-help ol{margin:6px 0;padding-left:20px;line-height:1.7}
+.rx-help p{margin:0 0 10px}
+.rx-help .btn{width:100%}
 .warm{border-left:3px solid var(--accent)}
 .warm .btn{width:100%}
 .warm h3{margin:0 0 6px}

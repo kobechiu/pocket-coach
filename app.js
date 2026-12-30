@@ -93,8 +93,6 @@ function applyLoc(){const ntu=loc()==='ntu';for(const e of EX){if(e.inc0==null)e
 const showW=(e,w)=>e.lb?String(Math.round(w*Logic.LB*2)/2):fmtW(w),wTxt=Logic.wTxt;
 const GOALS={muscle:'增肌',str:'力量',fat:'減脂',health:'健康'};
 const COUNT={30:4,45:5,60:6,75:7};
-// 第一次做某個動作時，問使用者這個動作對他來說吃不吃力：吃力 → 起始重量輕一點（low）
-const LV={low:'吃力',mid:'普通',high:'輕鬆'};
 const STR={low:'低',mid:'中',high:'高'};   // 問卷「你覺得自己目前的力量？」的選項
 const EXP={none:'完全沒練過',lt6:'不到半年',gt6:'半年以上'};
 const SEXT={m:'男',f:'女',na:'不想回答'},AGET={a18:'18–29 歲',a30:'30–49 歲',a50:'50–64 歲',a65:'65 歲以上'};
@@ -434,11 +432,14 @@ const startW = (e, lvl) => Logic.startW(e, lvl, +(P().bw || 0), WHO());
 const rx = e => Logic.rx(e, P());
 function suggest(e,r,lvl){ return Logic.suggest(e, r, lvl, lastSets(e.id), +(P().bw || 0), WHO()); }
 // extra：課表找不到不同模式的動作時，主要動作多做的組數（最多 5 組）
-function mkEntry(e,lvl,extra){lvl=lvl||P().strength||'mid';let r=rx(e);if(extra)r={...r,sets:Math.min(5,r.sets+extra)};const sg=suggest(e,r,lvl);return{id:e.id,rx:r,sg,lvl,extra:extra||0,sets:Array.from({length:r.sets},()=>({w:sg.w,r:sg.reps,done:false}))}}
+// 完全沒練過的人第一次：最多 4 個動作、每個 2 組，先熟悉動作（自己挑動作時不限制）
+const firstTime=()=>P().exp==='none'&&!S.history.length&&!(S.active&&S.active.free);
+const planN=()=>{const n=COUNT[S.time]||5;return firstTime()?Math.min(4,n):n};
+function mkEntry(e,lvl,extra){lvl=lvl||P().strength||'mid';let r=rx(e);if(firstTime())r={...r,sets:2};if(extra)r={...r,sets:Math.min(5,r.sets+extra)};const sg=suggest(e,r,lvl);return{id:e.id,rx:r,sg,lvl,extra:extra||0,sets:Array.from({length:r.sets},()=>({w:sg.w,r:sg.reps,done:false}))}}
 // 大肌群的第二個動作也偏好多關節（例如背：引體向上之後排划船，不是直臂下壓）
 function score(e,ctx){let s=0;if(ctx.first&&e.comp)s+=4;if(ctx.second&&e.comp)s+=1.5;if(!ctx.first&&!e.comp)s+=1;if(!ctx.pats.has(e.pat))s+=2;if(lastSets(e.id))s+=1.5;if(P().exp==='none'&&e.eq.some(q=>MACHINE.includes(q)))s+=2.5;return s}
 function makePlan(ms){
-  const n=COUNT[S.time]||5,order=[...ms].sort((a,b)=>(BIG.includes(b)-BIG.includes(a))||MUS_ORDER.indexOf(a)-MUS_ORDER.indexOf(b));
+  const n=planN(),order=[...ms].sort((a,b)=>(BIG.includes(b)-BIG.includes(a))||MUS_ORDER.indexOf(a)-MUS_ORDER.indexOf(b));
   const alloc=Object.fromEntries(order.map(m=>[m,0]));let left=n;
   for(const m of order){if(left<=0)break;alloc[m]++;left--}
   let guard=0;while(left>0&&guard++<20){for(const m of order){if(left<=0)break;const cap=BIG.includes(m)?3:2;if(alloc[m]<cap&&(BIG.includes(m)||guard>1)){alloc[m]++;left--}}}
@@ -468,7 +469,7 @@ function dayTxt(t){const a=new Date(),b=new Date(t);if(b.getHours()>=20)b.setHou
 let restGo=false;   // 建議休息時，使用者按了「還是想練」
 function restCard(r,last){return`<h2 class="h-main">${r.did?'今天練完了':dayTxt(r.at).startsWith('今天')?'再休息一下':'今天先休息'}</h2>${say('sleep',fun(FUN.off,'off'))}<div class="panel stack"><div><b class="rest-day">建議${dayTxt(r.at)}再練</b>
    <p class="small muted">${last?`上次練了${trainedMs(last.entries).map(m=>MUS[m]).join('、')}，`:''}肌肉需要時間恢復。練完一兩天覺得痠很常見，散步或伸展都可以。</p></div><button class="btn" type="button" data-act="rest-go">還是想練，自己選部位</button></div>`}
-function todayPlanMs(){const p=P(),rec=recovery(),n=COUNT[S.time]||5,last=[...S.history].sort((a,b)=>b.t-a.t)[0],lastMs=last?trainedMs(last.entries):[];
+function todayPlanMs(){const p=P(),rec=recovery(),n=planN(),last=[...S.history].sort((a,b)=>b.t-a.t)[0],lastMs=last?trainedMs(last.entries):[];
   const fresh=m=>rec[m].h<Logic.REST_H,rest=(pool,need)=>restAt(pool,need,last);
   const ok=list=>{const r=list.filter(m=>!fresh(m));return r.length?r:list};
   const skipNote=list=>{const sk=list.filter(fresh);return sk.length?'已避開剛練過、還在恢復的'+sk.map(m=>MUS[m]).join('、')+'。':''};
@@ -708,105 +709,45 @@ async function loadCrowd() {
   }
 }
 
-// 產生健身中心人數卡片
-function crowdCard() {
-
-  // 狀態一：讀取中
-  let info = '<span>讀取最新人數中…</span>';
-
-  // 狀態二：讀取失敗
+// 台大健身中心人數：平常只有一行，點開才看時段圖和熱度圖（S.crowdOpen 記住上次是不是展開）
+function crowdRow() {
   const t = twNow();
 
   // 閉館時間：不顯示人數，告訴使用者下次幾點開
   if (!isOpen(t)) {
     const o = nextOpen(t);
-    info = `
-      <div style="grid-column:1/-1">${say('sleep','健身房睡了，我也睡了。',56)}</div>
-      <div><span class="big shut">現在不開放</span></div>
-
-      <div><b>${o.word} ${clock(o.min)} 開</b></div>
-
-      <div class="small muted" style="grid-column:1/-1">
-        開放時間：平日 6–22、週六 9–22、週日 9–18
-      </div>
-    `;
-
-  } else if (crowd.state === 'error') {
-    info = `
-      <div style="grid-column:1/-1">
-        <b>暫時無法取得人數</b>
-        <div class="small muted">
-          其他功能照常使用，稍後會自動重試。
-        </div>
-      </div>
-    `;
-
-  } else if (crowd.state === 'ok') {
-
-    const { count, capacity, updated } = crowd;
-
-    // 計算資料距離現在多久
-    const age = Math.max(0, Date.now() - updated);
-    const minutes = Math.floor(age / 60000);
-
-    // 超過30分鐘視為資料可能過舊
-    const stale = age > 30 * 60000;
-
-    // 判斷健身房擁擠程度
-    const [color, label] =
-      count < NTU.best / 2
-        ? ['low', '人少']
-        : count <= NTU.best
-        ? ['mid', '適中']
-        : ['high', '擁擠'];
-
-    // 資料過舊時降低透明度
-    const opacity = stale ? 0.45 : 1;
-
-    // 狀態三、四：正常顯示或資料過舊
-    info = `
-      <div style="opacity:${opacity}">
-        <span class="big">${count}</span> 人
-      </div>
-
-      <div class="stack" style="gap:3px">
-        <span>
-          <span class="lv ${color}"
-                style="opacity:${opacity}">
-            ${label}
-          </span>
-        </span>
-
-        <span class="small muted">
-          最適 ${NTU.best} 人 · 上限 ${capacity} 人
-        </span>
-
-        <span class="small muted">
-          ${stale ? '資料可能過舊：' : ''}
-          更新於 ${minutes} 分鐘前
-        </span>
-      </div>
-    `;
+    return { shut: true, title: '現在不開放', sub: `${o.word} ${clock(o.min)} 開` };
   }
+  if (crowd.state === 'error') return { title: '暫時無法取得人數', sub: '稍後會自動重試' };
+  if (crowd.state !== 'ok') return { title: '讀取人數中…', sub: '' };
 
-  // 組合即時人數與熱度圖
+  const { count, capacity, updated } = crowd;
+  const minutes = Math.floor(Math.max(0, Date.now() - updated) / 60000);
+  const stale = minutes >= 30;   // 超過 30 分鐘視為資料可能過舊
+  const [color, label] = count < NTU.best / 2 ? ['low', '人少'] : count <= NTU.best ? ['mid', '適中'] : ['high', '擁擠'];
+  return {
+    color, label, stale,
+    title: `${count} 人`,
+    sub: `${stale ? '資料可能過舊，' : ''}更新於 ${minutes} 分鐘前`,
+    more: `最適 ${NTU.best} 人 · 上限 ${capacity} 人<br>`
+  };
+}
+
+function crowdCard() {
+  const r = crowdRow(), open = !!S.crowdOpen;
   return `
     <section id="crowd">
-      <h2>台大健身中心</h2>
-
-      <div class="panel crowd">
-
-        ${info}
-
-        <div class="small muted"
-             style="grid-column:1/-1">
-          資料來源：臺大體育室場地租借系統
-        </div>
-
-      </div>
-
-      ${heatmapCard()}
-
+      <button type="button" class="panel crowd-row${r.stale ? ' stale' : ''}" data-act="crowd" aria-expanded="${open}">
+        ${r.shut ? say('sleep', '健身房睡了，我也睡了。', 56) : ''}
+        <span class="crowd-now${r.shut ? ' shut' : ''}">
+          <small>台大健身中心</small>
+          <b>${r.title}${r.label ? `<i class="lv ${r.color}">${r.label}</i>` : ''}</b>
+          ${r.sub ? `<small>${r.sub}</small>` : ''}
+        </span>
+        <span class="crowd-more">${open ? '收起' : '看哪時人少'}<i aria-hidden="true">${open ? '▴' : '▾'}</i></span>
+      </button>
+      ${open ? `${heatmapCard()}
+      <p class="small muted crowd-src">${r.more || ''}開放時間：平日 6–22、週六 9–22、週日 9–18<br>資料來源：臺大體育室場地租借系統</p>` : ''}
     </section>
   `;
 }
@@ -1012,14 +953,18 @@ function unitBtn(e){return e.unit==='kg'&&(e.custom||e.eq.some(q=>q==='cable'||M
 const videoLink=e=>`<a class="btn link" href="https://www.youtube.com/results?search_query=${encodeURIComponent(e.n+' '+e.en)}" target="_blank" rel="noopener">教學影片 ↗</a>`;
 function eqChips(e,occ){return e.eq.length?e.eq.map(q=>`<span class="eq${(occ||[]).includes(q)?' busy':''}">${EQ[q]}</span>`).join(''):`<span class="eq">${e.custom?'自己新增':'徒手'}</span>`}
 // 動作卡片最重要的一排數字：建議重量（最大）、組數、次數、休息；下面一行短的理由
-function rxBox(e,en){const r=en.rx,n=en.note||en.sg,bw=isBwE(e),next=en.sets.find(s=>!s.done)||{},w=en.note?next.w:en.sg.w,u=e.unit==='sec'?'秒':'下';
+let rxOpen='';   // 打開中的數字說明：'draft-0'、'active-2'
+const restTxt=s=>s%60?(s>=60?Math.floor(s/60)+' 分 ':'')+s%60+' 秒':s/60+' 分鐘';
+// 「3 組 × 8–12 下」怎麼看。完全沒練過的人第一次訓練時，自動出現在第一個動作；之後點那排數字可以再看
+const rxAuto=(i,where)=>where==='active'&&i===0&&P().exp==='none'&&!S.rxKnown;
+function rxHelp(e,r){const sec=e.unit==='sec',u=sec?'秒':'下';
+  return`<div class="rx-help"><b>這排數字怎麼看？</b><ol><li>${sec?'撐住':'連續做'} ${r.lo}–${r.hi} ${u}，這樣是 1 組</li><li>打勾，休息 ${restTxt(r.rest)}</li>${r.sets>1?`<li>再做 ${r.sets-1} 次，共 ${r.sets} 組</li>`:''}</ol><p class="small muted">先以 ${r.lo} ${u}為目標，做得到再慢慢加到 ${r.hi} ${u}。</p><button class="btn" type="button" data-act="rx-ok">知道了</button></div>`}
+function rxBox(e,en,i,where){const r=en.rx,open=rxOpen===where+'-'+i||rxAuto(i,where),n=en.note||en.sg,bw=isBwE(e),next=en.sets.find(s=>!s.done)||{},w=en.note?next.w:en.sg.w,u=e.unit==='sec'?'秒':'下';
   const big=bw?`${en.note?next.r:en.sg.reps}<small>${u}</small>`:w==null||w===''?'<span class="self">自己填</span>':`${showW(e,w)}<small>${e.lb?'磅':'kg'}</small>`;
   const cell=(v,t,c)=>`<div${c?` class="${c}"`:''}><b>${v}</b><span>${t}</span></div>`;
-  return`<div class="rxs">${cell((n.cls?`<i>${n.cls==='up'?'↑':'↓'}</i>`:'')+big,bw?'這次先做':e.unit==='each'?'建議重量（每手）':'建議重量','main '+(n.cls||''))}${cell(r.sets,'組')}${cell(r.lo+'–'+r.hi,u)}${cell(Math.floor(r.rest/60)+':'+String(r.rest%60).padStart(2,'0'),'休息')}<p>${esc(n.why||n.txt)}</p></div>`}
+  return`<button type="button" class="rxs" data-act="rx-help" data-i="${i}" data-where="${where}" aria-expanded="${open}">${cell((n.cls?`<i>${n.cls==='up'?'↑':'↓'}</i>`:'')+big,bw?'這次先做':e.unit==='each'?'建議重量（每手）':'建議重量','main '+(n.cls||''))}${cell(r.sets,'組')}${cell(r.lo+'–'+r.hi,u)}${cell(Math.floor(r.rest/60)+':'+String(r.rest%60).padStart(2,'0'),'休息')}<p>${esc(n.why||n.txt)}</p></button>${open?rxHelp(e,r):''}`}
 // 器材：動作名稱已經看得出來（例如坐姿胸推機、機械式肩推）就不重複寫
 function eqLine(e){const t=e.custom?`自己新增 · 練${MUS[e.m]}`:e.eq.length?e.eq.map(q=>EQ[q]).join('＋'):'徒手';return e.n.includes(t.replace(/機$/,''))?'':`<div class="rx">${t}</div>`}
-function lvlPicker(en,i,where){const e=BYID[en.id];if(!en.sg.first||e.custom||e.unit==='bw'||e.unit==='sec')return'';if(where==='active'&&en.sets.some(s=>s.done))return'';
-  return`<div class="lvl"><span>對你來說</span><div class="seg mini" role="group" aria-label="${esc(e.n)}對你來說吃不吃力">${Object.entries(LV).map(([v,t])=>`<button type="button" data-act="lvl" data-i="${i}" data-where="${where}" data-v="${v}" aria-pressed="${en.lvl===v}">${t}</button>`).join('')}</div></div>`}
 
 function renderToday(){
   if(S.summary)return renderSummary();
@@ -1041,11 +986,11 @@ function renderToday(){
   h+=seg('time',[[30,'30 分'],[45,'45 分'],[60,'60 分'],[75,'75 分']],S.time,'今天有多少時間')+
    `<button class="btn primary" type="button" data-act="gen" ${S.sel.length?'':'disabled'}>${S.sel.length?'產生課表：'+S.sel.map(m=>MUS[m]).join('、'):'先選要練的部位'}</button>${S.sel.length?'<button class="btn link" type="button" data-act="clear-sel">清除選擇</button>':''}</div>${free}`;
   if(S.draft){const d=S.draft;
-    h+=`<h2 id="draftHead">課表預覽 · ${d.items.length} 個動作 · ${GOALS[p.goal]}</h2><div class="stack">`+(d.short.length?`<div class="notice">這間健身房的器材不夠排 ${d.short.join('、')} 的動作，可以到「設定」調整器材。</div>`:'')+
+    h+=`<h2 id="draftHead">課表預覽 · ${d.items.length} 個動作 · ${GOALS[p.goal]}</h2><div class="stack">`+(firstTime()?'<div class="notice">第一次先少做一點，每個動作 2 組，熟悉動作就好。下次會照你選的時間排。</div>':'')+(d.short.length?`<div class="notice">這間健身房的器材不夠排 ${d.short.join('、')} 的動作，可以到「設定」調整器材。</div>`:'')+
     d.items.map((en,i)=>{const e=BYID[en.id];return`<article class="ex"><div class="ex-head"><div><h3>${esc(e.n)}</h3>${eqLine(e)}</div>${delBtn(e,i,'draft')}</div>
-      ${figure(e)}${rxBox(e,en)}${lvlPicker(en,i,'draft')}
+      ${figure(e)}${rxBox(e,en,i,'draft')}
       <div class="ex-actions"><button class="btn sm" type="button" data-act="swap" data-i="${i}" data-where="draft">換一個</button></div><div class="ex-more">${unitBtn(e)}${videoLink(e)}</div></article>`}).join('')+
-    `<button class="btn" type="button" data-act="add-open" data-where="draft">＋ 加一個動作</button><button class="btn primary" type="button" data-act="start">開始訓練</button><p class="small muted">示意圖是簡化的線條圖，只表示起始與結束姿勢，正式版可換成實拍照片。</p></div>`}
+    `<button class="btn" type="button" data-act="add-open" data-where="draft">＋ 加一個動作</button><button class="btn primary" type="button" data-act="start">開始訓練</button><p class="small muted">示意圖只畫起始和結束姿勢，細節可以看教學影片。</p></div>`}
   V.innerHTML=h}
 
 // 熱身提醒：還沒開始記錄前顯示，按「熱身好了」或做完第一組就收起來
@@ -1063,7 +1008,7 @@ function renderWorkout(){
   h+=a.entries.map((en,i)=>{const e=BYID[en.id],allDone=en.sets.length&&en.sets.every(s=>s.done),busy=e.eq.some(q=>a.occ.includes(q));
     return`<article class="ex${allDone?' done':''}" id="ex-${i}"><div class="ex-head"><div><h3>${esc(e.n)}</h3>${eqLine(e)}</div><span class="badge">${allDone?'完成':en.sets.filter(s=>s.done).length+'/'+en.sets.length}</span>${delBtn(e,i,'active')}</div>
       ${delArm===i?`<div class="confirm"><span>這個動作已經記錄 ${en.sets.filter(s=>s.done).length} 組，刪掉就不會存進紀錄。</span><button class="btn sm" type="button" data-act="del" data-i="${i}" data-where="active" data-force="1">刪除</button><button class="btn sm ghost" type="button" data-act="del-cancel">不要</button></div>`:''}
-      ${allDone?'':figure(e)+(e.cue?`<p class="cue">${esc(e.cue)}</p>`:'')+rxBox(e,en)+lvlPicker(en,i,'active')}
+      ${allDone?'':figure(e)+(e.cue?`<p class="cue">${esc(e.cue)}</p>`:'')+rxBox(e,en,i,'active')}
       ${busy&&!allDone?`<div class="notice">這個動作用的器材被標記為有人在用。</div>`:''}
       <div class="sets">${en.sets.map((s,j)=>setRow(e,en,i,j,s)).join('')}</div>
       ${painAt===i?painCard(en,i):''}<div class="ex-actions"><button class="btn sm" type="button" data-act="addset" data-i="${i}">＋ 加一組</button><button class="btn sm" type="button" data-act="swap" data-i="${i}" data-where="active">有人在用，換一個</button></div><div class="ex-more">${unitBtn(e)}${videoLink(e)}<button class="btn link" type="button" data-act="pain" data-i="${i}">會痛？</button></div></article>`}).join('');
@@ -1137,8 +1082,10 @@ const setTxt=(e,x)=>isBwE(e)?x.r+(e.unit==='sec'?' 秒':' 下'):wTxt(e,x.w)+' ×
 const shortN=n=>n>=10000?(n/1000).toFixed(0)+'k':n>=1000?(n/1000).toFixed(1)+'k':String(Math.round(n));
 function renderStats(){const H=S.history;
   if(!H.length){V.innerHTML=`<h2>統計</h2>${say('tired',fun(FUN.empty,'log'))}<div class="panel"><p>練完第一次，這裡就會開始畫出你的進步。</p></div>`;return}
+  const few=H.length<3;   // 紀錄還太少，圖表看不出東西，先只顯示這週和個人最佳
   const ws=Logic.weekStats(H,BYID,Date.now(),12),cur=ws[11],prev=ws[10],K={n:['次數','次'],sets:['組數','組'],vol:['總量','kg']};
-  let h=`<h2>這週 · ${md(cur.t)} 起</h2><div class="panel"><div class="stats">${Object.keys(K).map(k=>`<div class="stat"><div class="big">${Math.round(cur[k]).toLocaleString()}</div><span>${k==='vol'?'總量 kg':K[k][0]==='次數'?'次訓練':'組'}</span><span>上週 ${Math.round(prev[k]).toLocaleString()}</span></div>`).join('')}</div></div>`;
+  let h=`<h2>這週 · ${md(cur.t)} 起</h2><div class="panel"><div class="stats">${Object.keys(K).map(k=>`<div class="stat"><div class="big">${Math.round(cur[k]).toLocaleString()}</div><span>${k==='vol'?'總量 kg':K[k][0]==='次數'?'次訓練':'組'}</span>${few?'':`<span>上週 ${Math.round(prev[k]).toLocaleString()}</span>`}</div>`).join('')}</div>${few?`<p class="small muted" style="margin:10px 0 0">總量＝重量 × 次數。再練 ${3-H.length} 次，就會出現每週圖表和進步曲線。</p>`:''}</div>`;
+  if(!few){
   const bars=ws.slice(4),mx=Math.max(1,...bars.map(w=>w[stK]));
   h+=`<h2>最近 8 週</h2><div class="panel stack"><div class="seg mini" role="group" aria-label="長條圖看什麼">${Object.entries(K).map(([k,v])=>`<button type="button" data-act="st-k" data-v="${k}" aria-pressed="${stK===k}">${v[0]}</button>`).join('')}</div>
    <div class="wk" role="img" aria-label="${bars.map(w=>md(w.t)+' 那週 '+Math.round(w[stK])+' '+K[stK][1]).join('、')}">${bars.map((w,i)=>`<div class="${i===7?'now':''}"><em>${w[stK]?shortN(w[stK]):''}</em><b><i style="height:${w[stK]?Math.max(3,w[stK]/mx*100):0}%"></i></b><span>${i===7?'這週':md(w.t)}</span></div>`).join('')}</div>
@@ -1146,10 +1093,10 @@ function renderStats(){const H=S.history;
   const w=ws[11-stWeek],before=ws.slice(Math.max(0,7-stWeek),11-stWeek),avg=m=>before.reduce((n,x)=>n+(x.ms[m]||0),0)/(before.length||1),mm=Math.max(1,...MUS_ORDER.map(m=>w.ms[m]||0));
   h+=`<h2>各部位組數</h2><div class="panel stack"><div class="wk-nav"><button class="btn sm" type="button" data-act="st-week" data-v="1" ${stWeek>=7?'disabled':''} aria-label="前一週">‹</button><b>${stWeek?md(w.t)+' – '+md(w.t+6.5*DAY):'這週'}</b><button class="btn sm" type="button" data-act="st-week" data-v="-1" ${stWeek?'':'disabled'} aria-label="後一週">›</button></div>
    <div class="mus-bars">${MUS_ORDER.map(m=>{const n=w.ms[m]||0;return`<div class="${n?'':'none'}"><span>${MUS[m]}</span><b><i style="width:${n/mm*100}%"></i></b><em>${n} 組</em><small>平均 ${fmtW(+avg(m).toFixed(1))}</small></div>`}).join('')}</div>
-   <p class="small muted">只算每個動作的主要部位。平均是前 ${before.length} 週。</p></div>`;
+   <p class="small muted">只算每個動作的主要部位。平均是前 ${before.length} 週。</p></div>`;}
   const ids=[...new Set([...H].sort((a,b)=>b.t-a.t).flatMap(x=>x.entries.map(en=>en.id)))].filter(id=>BYID[id]);
   if(ids.length){if(!ids.includes(stEx))stEx=ids.reduce((b,id)=>Logic.exSeries(H,id).length>Logic.exSeries(H,b).length?id:b,ids[0]);
-    h+=`<h2>動作進步</h2><div class="panel stack"><label class="field"><span>看哪個動作</span><select class="txt" id="st-ex">${ids.map(id=>`<option value="${esc(id)}"${id===stEx?' selected':''}>${esc(BYID[id].n)}</option>`).join('')}</select></label>${lineChart(BYID[stEx],Logic.exSeries(H,stEx).slice(-30))}</div>`;
+    if(!few)h+=`<h2>動作進步</h2><div class="panel stack"><label class="field"><span>看哪個動作</span><select class="txt" id="st-ex">${ids.map(id=>`<option value="${esc(id)}"${id===stEx?' selected':''}>${esc(BYID[id].n)}</option>`).join('')}</select></label>${lineChart(BYID[stEx],Logic.exSeries(H,stEx).slice(-30))}</div>`;
     const pr=Logic.prs(H),row=id=>`<div class="log-ex"><span>${esc(BYID[id].n)}</span><span>${setTxt(BYID[id],pr[id])}<small> · ${md(pr[id].t)}</small></span></div>`,all=ids.filter(id=>pr[id]).sort((a,b)=>pr[b].t-pr[a].t);
     h+=`<h2>個人最佳</h2><div class="panel log-item">${all.slice(0,6).map(row).join('')}${all.length>6?`<details class="why-rec"><summary>看全部 ${all.length} 個動作</summary>${all.slice(6).map(row).join('')}</details>`:''}<p class="small muted">最重的一組，一樣重就看次數。最近刷新的排前面。</p></div>`}
   V.innerHTML=h}
@@ -1178,7 +1125,7 @@ function renderMe(){const p=P(),on=Object.keys(EQ).filter(k=>S.gym[k]).length;
   <h2>健身房器材 · 可用 ${on}／${Object.keys(EQ).length} 項</h2><div class="notice">${loc()==='ntu'?'依台大健身中心實地調查（12/6、12/18），以下器材現場都有；機器重量是公斤，建議的重量會對齊配重片上的數字。':'請關掉你的健身房沒有的器材。'}關掉的器材不會出現在課表和換動作裡。</div>
   <div class="panel" style="margin-top:10px">${Object.entries(EQ).map(([k,n])=>`<div class="toggle"><span>${n} <span class="small muted">· ${EX.filter(e=>e.eq.includes(k)).length} 個動作</span></span><button type="button" class="sw" data-act="eq" data-q="${k}" aria-pressed="${!!S.gym[k]}" aria-label="${n}"></button></div>`).join('')}</div>
   ${mine.length?`<h2>自己新增的動作</h2><div class="panel stack">${mine.map(c=>`<div class="cx-row"><input class="txt" type="text" maxlength="20" data-cx="${esc(c.id)}" value="${esc(c.n)}" aria-label="動作名稱"><span class="small muted">${MUS[c.m]}<br>${CXU[c.unit]}</span><button type="button" class="x-set" data-act="cx-del" data-id="${esc(c.id)}" aria-label="拿掉 ${esc(c.n)}">✕</button></div>`).join('')}<p class="small muted">直接改字就能改名。拿掉之後不會再出現在清單，舊紀錄會保留。</p></div>`:''}
-  <h2>資料</h2><div class="panel stack">${S.confirmClear?`<div class="confirm"><span>刪除這台裝置上的所有紀錄和設定？無法復原。</span><button class="btn sm" type="button" data-act="reset" data-force="1">全部刪除</button><button class="btn sm ghost" type="button" data-act="cancel-clear">取消</button></div>`:`<button class="btn" type="button" data-act="reset">刪除全部紀錄並重新開始</button>`}</div>`+`<h2>備份與搬家</h2><div class="panel stack"><p class="small muted" style="margin:0">匯出或匯入個人設定、器材設定與訓練紀錄（不含範例紀錄）。</p><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-act="backup-export">匯出備份</button><button class="btn" type="button" data-act="backup-pick">匯入備份</button></div><input id="backup-file-input" type="file" accept="application/json" style="display:none">${importErr?`<div class="notice">${esc(importErr)}</div>`:''}${importMsg&&!pendingImport?`<div class="notice">${esc(importMsg)}</div>`:''}${pendingImport?`<div class="confirm stack" style="margin-top:8px"><span>將匯入 ${pendingImport.history.length} 筆訓練紀錄</span><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn primary" type="button" data-act="backup-merge">合併（依 id 去重）</button><button class="btn" type="button" data-act="backup-replace">取代（先清空再匯入）</button><button class="btn" type="button" data-act="backup-cancel">取消</button></div></div>`:''}</div>`;
+  <h2>資料</h2><div class="panel stack">${S.confirmClear?`<div class="confirm"><span>刪除這台裝置上的所有紀錄和設定？無法復原。</span><button class="btn sm" type="button" data-act="reset" data-force="1">全部刪除</button><button class="btn sm ghost" type="button" data-act="cancel-clear">取消</button></div>`:`<button class="btn" type="button" data-act="reset">刪除全部紀錄並重新開始</button>`}</div>`+`<h2>備份與搬家</h2><div class="panel stack"><p class="small muted" style="margin:0">匯出或匯入個人設定、器材設定與訓練紀錄。</p><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-act="backup-export">匯出備份</button><button class="btn" type="button" data-act="backup-pick">匯入備份</button></div><input id="backup-file-input" type="file" accept="application/json" style="display:none">${importErr?`<div class="notice">${esc(importErr)}</div>`:''}${importMsg&&!pendingImport?`<div class="notice">${esc(importMsg)}</div>`:''}${pendingImport?`<div class="confirm stack" style="margin-top:8px"><span>將匯入 ${pendingImport.history.length} 筆訓練紀錄</span><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn primary" type="button" data-act="backup-merge">合併（依 id 去重）</button><button class="btn" type="button" data-act="backup-replace">取代（先清空再匯入）</button><button class="btn" type="button" data-act="backup-cancel">取消</button></div></div>`:''}</div>`;
   V.innerHTML=h}
 
 function render(){const ob=!S.profile&&!S.obSkipped;document.getElementById('tabs').hidden=ob;
@@ -1275,12 +1222,14 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
   else if(act==='loc'){S.loc=d.v;applyLoc();S.draft=null}
   else if(act==='set'){S[d.k]=+d.v;if(S.draft)S.draft=makePlan(S.draftMs||[])}
   else if(act==='gen'){const ms=S.sel;if(!ms.length)return;S.draftMs=ms;S.draft=makePlan(ms);save();render();const el=document.getElementById('draftHead');el&&el.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});return}
-  else if(act==='lvl'){const list=d.where==='draft'?S.draft.items:S.active.entries;applyLvl(list[+d.i],d.v)}
   else if(act==='start'){delArm=-1;S.active={start:Date.now(),goal:P().goal,ms:[...S.draftMs],entries:S.draft.items,occ:[]};S.draft=null;keepAwake();save();render();scrollTo(0,0);return}
   else if(act==='swap'){openSwap(d.where,+d.i);return}
   else if(act==='occ'){const o=sheetCtx.occ,k=o.indexOf(d.q);if(k>=0)o.splice(k,1);else o.push(d.q);drawSheet();return}
   else if(act==='close-sheet'){const added=sheetCtx&&sheetCtx.added;closeSheet();if(S.draft&&!S.draft.items.length){S.draft=null;save();render()}if(added){const el=document.querySelectorAll('article.ex');el.length&&el[el.length-1].scrollIntoView({block:'center'})}return}
   else if(act==='free'){S.active={start:Date.now(),goal:P().goal,ms:[],entries:[],occ:[],free:true};S.draft=null;delArm=-1;keepAwake();save();render();scrollTo(0,0);openAdd('active');return}
+  else if(act==='crowd'){S.crowdOpen=!S.crowdOpen}
+  else if(act==='rx-help'){const k=d.where+'-'+d.i;if(rxAuto(+d.i,d.where)||rxOpen===k){S.rxKnown=true;rxOpen=''}else rxOpen=k}
+  else if(act==='rx-ok'){rxOpen='';if(!S.rxKnown)toast('忘記的話，點那排數字可以再看');S.rxKnown=true}
   else if(act==='warm'){S.active.warm=true;toast('開始第一組吧，慢慢來','go')}
   else if(act==='pain'){painAt=painAt===+d.i?-1:+d.i}
   else if(act==='pain-cancel'){painAt=-1}
