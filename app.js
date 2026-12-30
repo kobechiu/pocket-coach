@@ -102,7 +102,8 @@ const RPE={6:'還能做 4 下以上',7:'還能做 3 下',8:'還能做 2 下',9:'
 
 /* ───── 示意圖：每個動作模式畫「起始 → 結束」兩格線條圖（100×90 一格，地板 y=84） ─────
    l: 身體線段（折線座標）, h: 頭, p: 器材 ['r' 方塊]['l' 線]['c' 槓片]['k' 纜繩]
-   ['b' 軟墊,x1,y1,x2,y2,粗細]['o' 滾墊,x,y,半徑]['h' 握把,x1,y1,x2,y2]['s' 配重片架,x,y,寬,高,提起多少]['d' 啞鈴,x1,y1,x2,y2]['e' 啞鈴的一端,x,y] */
+   ['b' 軟墊,x1,y1,x2,y2,粗細]['o' 滾墊,x,y,半徑]['h' 握把,x1,y1,x2,y2]['s' 配重片架,x,y,寬,高,提起多少]['d' 啞鈴,x1,y1,x2,y2]['e' 啞鈴的一端,x,y]
+   nf: 不畫地板, far: l 裡哪幾段是遠側的手腳（畫在後面、顏色較深） */
 const STAND={h:[50,11],l:[[50,18,50,46],[50,46,51,65,50,84]]};
 const POSE={
  hpress:[{h:[19,51],l:[[25,54,60,54],[60,54,70,61,73,84],[30,54,37,62,34,43]],p:[['r',14,57,64,4],['l',22,61,22,84],['l',72,61,72,84],['c',34,41,4.5]]},
@@ -147,10 +148,10 @@ const POSE={
       {h:STAND.h,l:[...STAND.l,[52,21,56,33,59,45]],p:[['k',68,-6,59,45]]}],
  ohext:[{h:[47,11],l:[[50,18,50,46],[50,46,51,65,50,84],[53,20,58,3,49,-3]],p:[['r',44,-6,9,5]]},
         {h:[47,11],l:[[50,18,50,46],[50,46,51,65,50,84],[53,20,58,3,61,-6]],p:[['r',57,-8,9,4]]}],
- plank:[{h:[18,54],l:[[24,57,58,61,90,68],[25,58,25,70,36,70]],p:[['l',8,72,96,72]],nf:1},
-        {h:[18,54],l:[[24,57,58,61,90,68],[25,58,25,70,36,70]],p:[['l',8,72,96,72]],nf:1}],
- deadbug:[{h:[14,70],l:[[20,74,54,74],[54,74,56,58,70,58],[24,74,24,60,24,46]],p:[['l',4,79,96,79]],nf:1},
-          {h:[14,70],l:[[20,74,54,74],[54,74,72,72,90,72],[24,74,14,70,4,70]],p:[['l',4,79,96,79]],nf:1}],
+ plank:[{h:[18,54],l:[[24,57,58,61,90,68],[25,58,25,70,12,70]],p:[['l',4,72,96,72]],nf:1},
+        {h:[18,54],l:[[24,57,58,61,90,68],[25,58,25,70,12,70]],p:[['l',4,72,96,72]],nf:1}],
+ deadbug:[{h:[14,70],l:[[20,74,54,74],[55,73,62,56,78,55],[54,74,56,59,71,60],[27,73,30,59,32,46],[24,74,24,60,24,46]],p:[['l',4,79,96,79]],nf:1,far:[1,3]},
+          {h:[14,70],l:[[20,74,54,74],[55,73,62,56,78,55],[54,74,72,71,90,71],[27,73,15,62,2,64],[24,74,24,60,24,46]],p:[['l',4,79,96,79]],nf:1,far:[1,3]}],   // 對側：遠側的手和近側的腳伸出去，另外一手一腳不動
  hlr:[{h:[55,16],l:[[50,22,50,50],[50,50,51,67,50,84],[50,22,50,13,50,4]],p:[['l',30,4,70,4]],nf:1},
       {h:[55,16],l:[[50,22,50,50],[50,50,67,46,85,44],[50,22,50,13,50,4]],p:[['l',30,4,70,4]],nf:1}],
  crunch:[{h:[50,30],l:[[50,37,50,62],[50,62,50,84,66,84],[50,38,56,34,54,30]],p:[['k',56,0,54,30]]},
@@ -291,16 +292,17 @@ function stackSvg([,x,y,w,h,up]){let s=`<rect class="fr" x="${x}" y="${y}" width
   for(let i=0;i<6;i++)s+=`<rect class="pf" x="${x+2.5}" y="${y+h-28+i*4.4-(i<3?up:0)}" width="${w-5}" height="3.6" rx=".6"/>`;return s}
 function dbSvg([,x1,y1,x2,y2]){const L=Math.hypot(x2-x1,y2-y1)||1,ux=(x2-x1)/L,uy=(y2-y1)/L,hd=(x,y)=>`<line class="dbh" x1="${x-uy*2.6}" y1="${y+ux*2.6}" x2="${x+uy*2.6}" y2="${y-ux*2.6}"/>`;
   return`<line class="grip" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`+hd(x1+ux*1.5,y1+uy*1.5)+hd(x2-ux*1.5,y2-uy*1.5)}
-function drawPose(sp,m){const chs=chains(sp),side=!(chs.filter(c=>c.kind==='leg').length>1&&chs.filter(c=>c.kind==='arm').length>1);
+function drawPose(sp,m){const all=chains(sp),farI=sp.far||[],chs=all.filter((c,i)=>!farI.includes(i)),side=!(chs.filter(c=>c.kind==='leg').length>1&&chs.filter(c=>c.kind==='arm').length>1);
   const legs=chs.filter(c=>c.kind==='leg'||c.kind==='foot'),arms=chs.filter(c=>c.kind==='arm');
   let s='';if(!sp.nf){const feet=legs.length?legs.map(c=>c.pts[c.pts.length-1]):[chs[0].pts[chs[0].pts.length-1]];const xs=feet.map(f=>f[0]);s+=`<line class="fl" x1="2" y1="84.5" x2="98" y2="84.5"/><ellipse class="sh" cx="${((Math.min(...xs)+Math.max(...xs))/2).toFixed(1)}" cy="85" rx="${(Math.max(...xs)-Math.min(...xs))/2+9}" ry="2"/>`}
   s+=propsSvg(sp.p,false);
-  if(side){const farL=chs.filter(c=>c.kind==='leg').length===1?legs:[],farA=arms.length===1?arms:[];s+=bonesSvg([...farL,...farA],'far',2.6,-1.2)}
+  if(farI.length)s+=bonesSvg(farI.map(i=>all[i]),'far',0,0);
+  else if(side){const farL=chs.filter(c=>c.kind==='leg').length===1?legs:[],farA=arms.length===1?arms:[];s+=bonesSvg([...farL,...farA],'far',2.6,-1.2)}
   s+=bonesSvg(chs.filter(c=>c.kind!=='arm'),'near',0,0)+bonesSvg(arms,'near',0,0)+highlight(chs,m);
   s+=`<circle class="hd" cx="${sp.h[0].toFixed(1)}" cy="${sp.h[1].toFixed(1)}" r="6.3"/>`+propsSvg(sp.p,true);return s}
 function lerpPose(a,b,t){const same=a.l.length===b.l.length&&a.l.every((x,i)=>x.length===b.l[i].length);if(!same)return t<.5?a:b;
   const L=(x,y)=>x+(y-x)*t,pr=a.p.length===b.p.length&&a.p.every((q,i)=>q[0]===b.p[i][0])?a.p.map((q,i)=>q.map((v,j)=>j?L(v,b.p[i][j]):v)):(t<.5?a.p:b.p);
-  return{h:[L(a.h[0],b.h[0]),L(a.h[1],b.h[1])],l:a.l.map((x,i)=>x.map((v,j)=>L(v,b.l[i][j]))),p:pr,nf:a.nf}}
+  return{h:[L(a.h[0],b.h[0]),L(a.h[1],b.h[1])],l:a.l.map((x,i)=>x.map((v,j)=>L(v,b.l[i][j]))),p:pr,nf:a.nf,far:a.far}}
 const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
 function figure(e){const ps=poseOf(e);if(!ps)return'';const lab=`${esc(e.n)}動作示意，紅色是主要練到的${MUS[e.m]}`;
   if(RM)return`<div class="fig"><svg viewBox="-2 -12 214 108" role="img" aria-label="${lab}：起始與結束姿勢">${drawPose(ps[0],e.m)}<path class="ar" d="M101 38 l8 5 -8 5z"/><g transform="translate(110,0)">${drawPose(ps[1],e.m)}</g><text x="50" y="94" text-anchor="middle">起始</text><text x="160" y="94" text-anchor="middle">結束</text></svg><span class="fig-k"><i></i>${MUS[e.m]}</span></div>`;
