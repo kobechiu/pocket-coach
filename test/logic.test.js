@@ -265,3 +265,11 @@ test('訓練完成頁用「這次／下次」，動作卡片的理由用「上�
     assert.match(g.txt, /下次/); assert.doesNotMatch(g.txt, /上次/); assert.match(g.why, /上次/);
   }
 });
+
+test('備份提醒：只算上次備份之後的訓練', () => {
+  const h = [{ t: 1, end: 5 }, { t: 10, end: 15 }, { t: 20 }];
+  assert.equal(Logic.unsaved([], undefined), 0);
+  assert.equal(Logic.unsaved(h, undefined), 3);
+  assert.equal(Logic.unsaved(h, 12), 2);   // 練到一半備份的那次也要算
+  assert.equal(Logic.unsaved(h, 20), 0);
+});

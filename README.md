@@ -6,6 +6,8 @@
 
 **線上版：<https://kobechiu.github.io/pocket-coach/>**（可以加到手機主畫面，離線也能記錄）
 
+分享到 LINE 時用 <https://kobechiu.github.io/pocket-coach/?openExternalBrowser=1>，會直接用手機的瀏覽器打開，紀錄才不會存在 LINE 裡。
+
 ## 功能
 
 - **問卷**：地點、經驗、頻率、時間、目標、力量、性別、年齡、身高體重，約 1 分鐘；每一題都可以先跳過，之後再填。

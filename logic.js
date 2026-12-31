@@ -219,7 +219,10 @@
     return Object.keys(now).filter(id => old[id] && better(now[id], old[id]));
   }
 
-  const Logic = { rx, minW, snapW, stepW, startW, whoM, suggest, rpeFeel, afterSet, recoveryStatus, REST_H, restUntil, weekStart, e1rm, weekStats, exSeries, prs, newPrs, wTxt, LB };
+  // 上次備份之後又練了幾次（at 沒有值代表從來沒備份過）
+  const unsaved = (history, at) => history.filter(h => (h.end || h.t) > (at || 0)).length;
+
+  const Logic = { unsaved, rx, minW, snapW, stepW, startW, whoM, suggest, rpeFeel, afterSet, recoveryStatus, REST_H, restUntil, weekStart, e1rm, weekStats, exSeries, prs, newPrs, wTxt, LB };
   if (typeof module !== 'undefined') module.exports = Logic; // 給 Node.js 測試用
   else root.Logic = Logic;                                   // 給瀏覽器用
 })(this);

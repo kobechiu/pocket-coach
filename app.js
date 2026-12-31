@@ -567,12 +567,37 @@ function todayPlanMs(){const p=P(),rec=recovery(),n=planN(),last=[...S.history].
   const base=['quads','chest','back','posterior','shoulders','core'];
   return{rest:rest(base.filter(m=>m!=='core'),3),ms:ok(base).slice(0,n),why:`${p.exp==='none'?'剛開始練':'每週 1–2 次'}最適合全身訓練，每個大肌群各一個動作。${skipNote(base)}`}}
 
+/* ───── 紀錄不要不見：加到主畫面、改用瀏覽器打開、備份提醒 ─────
+   iPhone 主畫面的版本和 Safari 分開存紀錄，所以第一次打開就先教；已經練過的人要用備份檔把紀錄帶過去。 */
+const UA=navigator.userAgent,IOS=/iPhone|iPad|iPod/.test(UA)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const inApp=/ Line\//i.test(UA)?'LINE':/Instagram/.test(UA)?'Instagram':/FBAN|FBAV/.test(UA)?'Facebook':'';
+const onHome=()=>navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
+let installEv=null;   // Android／電腦版 Chrome 允許安裝時才會有
+window.addEventListener('beforeinstallprompt',ev=>{ev.preventDefault();installEv=ev;if(S.summary&&S.tab==='today')render()});
+window.addEventListener('appinstalled',()=>{installEv=null;S.keepHide=true;save();if(S.summary&&S.tab==='today')render()});
+// LINE 看到這個參數會改用手機的瀏覽器打開
+const outBtn=()=>inApp==='LINE'?`<a class="btn" href="${esc(location.origin+location.pathname)}?openExternalBrowser=1">用瀏覽器打開</a>`:'';
+const outHow=()=>inApp==='LINE'?'':'點畫面角落的「⋯」，選「在瀏覽器開啟」。';
+const IOS_ADD='<li>點瀏覽器的「分享」（有些版本收在「⋯」裡）</li><li>選「加入主畫面」</li>';
+// 歡迎畫面：還沒有紀錄，現在換地方最省事
+function keepFirst(){if(onHome())return'';
+  if(inApp)return`<div class="notice keep"><span><b>你現在是在 ${inApp} 裡打開的。</b>在這裡記的訓練，換到瀏覽器會看不到。${outHow()}</span>${outBtn()}</div>`;
+  return IOS?`<details class="notice keep"><summary>想長期用？先加到主畫面，紀錄比較不會不見</summary><ol>${IOS_ADD}<li>之後都從主畫面的「口袋教練」打開</li></ol></details>`:''}
+// 訓練完成頁：一次只出現一張，按過「不用了」就不再出現加到主畫面的提醒
+function keepCard(){const hide='<button class="btn sm ghost" type="button" data-act="keep-hide">不用了</button>';
+  if(!onHome()&&!S.keepHide){
+    if(inApp)return`<section class="panel keep"><h3>這次的紀錄存在 ${inApp} 裡</h3><p>下次一樣從 ${inApp} 打開才看得到。想改用瀏覽器，先到「設定」匯出備份，再到瀏覽器匯入。${outHow()}</p><div class="row">${outBtn()}${hide}</div></section>`;
+    if(IOS)return`<section class="panel keep"><h3>把口袋教練加到主畫面</h3><p>太久沒打開，Safari 可能會清掉紀錄。主畫面的版本是分開存的，要把紀錄帶過去：</p><ol><li>匯出備份，存到「檔案」</li>${IOS_ADD}<li>從主畫面打開，按「先跳過」，到「設定」匯入備份</li></ol><div class="row"><button class="btn sm" type="button" data-act="backup-export">匯出備份</button>${hide}</div></section>`;
+    if(installEv)return`<section class="panel keep"><h3>把口袋教練加到主畫面</h3><p>下次一點就開，沒有網路也能記。紀錄會留著。</p><div class="row"><button class="btn sm" type="button" data-act="install">加到主畫面</button>${hide}</div></section>`}
+  const n=Logic.unsaved(S.history,S.backupAt);
+  return n>=10?`<section class="panel keep"><h3>有 ${n} 次訓練還沒備份</h3><p>紀錄只存在這台裝置，換手機或清除瀏覽器資料就會不見。</p><div class="row"><button class="btn sm" type="button" data-act="backup-export">匯出備份</button><button class="btn sm ghost" type="button" data-act="backup-later">之後再說</button></div></section>`:''}
+
 let pendingImport=null,importErr='',importMsg=''
 function exportBackup(){const d=new Date(),stamp=`${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`
   const data={app:'pocket-coach',version:1,exported:d.toISOString(),profile:S.profile||null,gym:S.gym||{},custom:S.custom||[],history:Array.isArray(S.history)?S.history.filter(x=>!x.sample):[]}
   const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a')
   a.href=url;a.download=`pocket-coach-備份-${stamp}.json`;document.body.appendChild(a);a.click();a.remove()
-  setTimeout(()=>URL.revokeObjectURL(url),1000);importErr='';importMsg=`已匯出 ${data.history.length} 筆訓練紀錄。`;renderMe()}
+  setTimeout(()=>URL.revokeObjectURL(url),1000);importErr='';importMsg=`已匯出 ${data.history.length} 筆訓練紀錄。`;S.backupAt=Date.now();save();if(S.tab!=='me')toast(importMsg);render()}
 function checkBackup(raw){let data;try{data=JSON.parse(raw)}catch(_){return{ok:false,err:'這不是有效的 JSON 檔案'}}
   if(!data||typeof data!=='object'||Array.isArray(data)||data.app!=='pocket-coach')return{ok:false,err:'這不是口袋教練的備份檔'}
   if(!Array.isArray(data.history))return{ok:false,err:'備份檔缺少訓練紀錄陣列（history）'}
@@ -660,7 +685,7 @@ function obDone(msg){const a=S.ob.ans,todo=obKeys().filter(k=>a[k]==null);
   S.profile={exp:a.exp||P0.exp,freq:a.freq||P0.freq,time:a.time||P0.time,goal:a.goal||P0.goal,strength:a.strength||P0.strength,sex:a.sex||P0.sex,age:a.age||null,h:a.h||null,bw:a.bw||null,todo};
   S.time=S.profile.time;S.ob={step:0,ans:{}};S.hideTodo=false;S.tab='today';S.draft=null;S.sel=[];S.selCleared=false;toast(msg,'love');save();render();scrollTo(0,0)}
 function renderOnboarding(){const o=S.ob,step=o.step;
-  if(step<0){V.innerHTML=`<div class="ob hero-copy">${say('hi','嗨，我是鼠肌肌，你的口袋教練！回答幾個問題，我幫你排課表。',80)}<h1>進健身房，不用再想要練什麼</h1><ul><li>回答 ${OB.length} 個問題，約 1 分鐘</li><li>依你的經驗和時間排好今天的課表，每個動作都有示意圖</li><li>器材有人在用時一鍵換動作，練完自動建議下次重量</li></ul><button class="btn primary" type="button" data-act="ob-start">開始</button><button class="btn link" type="button" data-act="ob-later">先跳過，之後再填</button></div>`;return}
+  if(step<0){V.innerHTML=`<div class="ob hero-copy">${crowdCard()}${say('hi','嗨，我是鼠肌肌，你的口袋教練！回答幾個問題，我幫你排課表。',80)}<h1>進健身房，不用再想要練什麼</h1><ul><li>回答 ${OB.length} 個問題，約 1 分鐘</li><li>依你的經驗和時間排好今天的課表，每個動作都有示意圖</li><li>器材有人在用時一鍵換動作，練完自動建議下次重量</li></ul><button class="btn primary" type="button" data-act="ob-start">開始</button><button class="btn link" type="button" data-act="ob-later">先跳過，之後再填</button>${keepFirst()}</div>`;return}
   const q=OB[step],a=o.ans;
   let h=`<div class="ob"><div class="ob-prog" aria-label="第 ${step+1} 題，共 ${OB.length} 題">${OB.map((_,i)=>`<i class="${i<=step?'on':''}"></i>`).join('')}</div><div class="coach ob-ask">${mascot(q.m,72)}<h1 class="fun">${q.q}</h1></div>${q.sub?`<p class="sub">${q.sub}</p>`:''}`;
   if(q.input)h+=`<div class="inputs"><label for="ob-h">身高（公分）<input id="ob-h" inputmode="numeric" type="number" min="100" max="230" value="${a.h||''}" placeholder="170"></label><label for="ob-w">體重（公斤）<input id="ob-w" inputmode="decimal" type="number" min="30" max="200" value="${a.bw||''}" placeholder="65"></label></div><button class="btn primary" type="button" data-act="ob-finish">完成</button><button class="btn link" type="button" data-act="ob-finish" data-skip="1">略過這題</button>`;
@@ -821,10 +846,11 @@ function crowdRow() {
 
 function crowdCard() {
   const r = crowdRow(), open = !!S.crowdOpen;
+  const hello = !S.profile && !S.obSkipped;   // 第一次打開的歡迎畫面已經有鼠肌肌打招呼，就不再放睡著的
   return `
     <section id="crowd">
       <button type="button" class="panel crowd-row${r.stale ? ' stale' : ''}" data-act="crowd" aria-expanded="${open}">
-        ${r.shut ? say('sleep', '健身房睡了，我也睡了。', 56) : ''}
+        ${r.shut && !hello ? say('sleep', '健身房睡了，我也睡了。', 56) : ''}
         <span class="crowd-now${r.shut ? ' shut' : ''}">
           <small>台大健身中心</small>
           <b>${r.title}${r.label ? `<i class="lv ${r.color}">${r.label}</i>` : ''}</b>
@@ -1118,7 +1144,7 @@ function renderSummary(){const h=S.history.find(x=>x.id===S.summary);if(!h){S.su
   <p class="small muted" style="margin:0">總量＝重量 × 次數的加總，啞鈴以單手重量計，徒手動作不計。</p></div>
   ${prIds.length?`<div class="notice pr"><span>刷新個人紀錄：${prIds.map(id=>esc(BYID[id].n)+' '+setTxt(BYID[id],now[id])).join('、')}</span></div>`:''}
   <h2>下次怎麼練</h2><div class="stack">${h.entries.map(en=>{const e=BYID[en.id];if(!e)return'';const r=rx(e),sg=suggest(e,r,P().strength),best=en.sets.reduce((b,s)=>(s.w||0)*s.r>(b.w||0)*b.r?s:b,en.sets[0]);
-    return`<article class="ex"><div class="ex-head"><div><h3>${esc(e.n)}</h3><div class="rx">最佳一組 <span class="num">${e.unit==='bw'||e.unit==='sec'?best.r+(e.unit==='sec'?' 秒':' 下'):wTxt(e,best.w)+' × '+best.r}</span></div></div></div><div class="sugg${sg.cls?' '+sg.cls:''}">${esc(sg.txt)}</div></article>`}).join('')||'<p class="muted">這次沒有打勾的組。</p>'}
+    return`<article class="ex"><div class="ex-head"><div><h3>${esc(e.n)}</h3><div class="rx">最佳一組 <span class="num">${e.unit==='bw'||e.unit==='sec'?best.r+(e.unit==='sec'?' 秒':' 下'):wTxt(e,best.w)+' × '+best.r}</span></div></div></div><div class="sugg${sg.cls?' '+sg.cls:''}">${esc(sg.txt)}</div></article>`}).join('')||'<p class="muted">這次沒有打勾的組。</p>'}${keepCard()}
   <button class="btn primary" type="button" data-act="done-summary">回到今天</button></div>`}
 
 // 編輯中的紀錄放在 ed（複本），按「儲存」才寫回 S.history；delRec 是正在確認要不要刪除的紀錄
@@ -1262,9 +1288,11 @@ let toastT=null;function toast(t,mood){const el=document.getElementById('toast')
 let wake=null;async function keepAwake(){try{wake=await navigator.wakeLock.request('screen')}catch(e){}}
 
 /* ───── 事件 ───── */
+// 請瀏覽器不要自動清掉紀錄（Firefox 會跳出詢問視窗，就不問）
+function keepStore(){try{if(!/Firefox/.test(UA))navigator.storage.persist().catch(()=>{})}catch(e){}}
 function finishWorkout(){const a=S.active,entries=a.entries.map(en=>({id:en.id,sets:en.sets.filter(s=>s.done&&s.r>0).map(s=>({w:+s.w||0,r:+s.r,f:s.f||null,...(s.rpe?{rpe:s.rpe}:{})}))})).filter(en=>en.sets.length);
   const rec={id:'w'+a.start,t:a.start,end:Date.now(),ms:trainedMs(entries),goal:a.goal,entries};
-  if(entries.length){S.history.push(rec);S.summary=rec.id}else toast('沒有打勾的組，這次不存紀錄');
+  if(entries.length){S.history.push(rec);S.summary=rec.id;keepStore()}else toast('沒有打勾的組，這次不存紀錄');
   S.active=null;S.draft=null;stopRest();try{wake&&wake.release()}catch(e){}save();render();scrollTo(0,0)}
 // 第 j 組回報感覺後，調整後面還沒做的組。q.b 記住調整前的數字，改變心意或改了這組的重量時可以重算
 function adjustNext(en,j){const s=en.sets[j],a=s.done&&s.f?Logic.afterSet(BYID[en.id],en.rx,s):null,rest=en.sets.slice(j+1).filter(q=>!q.done);
@@ -1379,6 +1407,9 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
   else if(act==='cancel-clear'){S.confirmClear=false}
   else if(act==='eq'){S.gym[d.q]=!S.gym[d.q];S.draft=null}
   else if(act==='backup-export'){exportBackup();return}
+  else if(act==='backup-later'){S.backupAt=Date.now()}
+  else if(act==='keep-hide'){S.keepHide=true}
+  else if(act==='install'){const ev=installEv;installEv=null;if(ev)ev.prompt();render();return}
   else if(act==='backup-pick'){const f=document.getElementById('backup-file-input');if(f){f.value='';f.click()}return}
   else if(act==='backup-merge'){applyImport('merge');return}
   else if(act==='backup-replace'){applyImport('replace');return}
