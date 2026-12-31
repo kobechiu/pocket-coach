@@ -273,3 +273,25 @@ test('備份提醒：只算上次備份之後的訓練', () => {
   assert.equal(Logic.unsaved(h, 12), 2);   // 練到一半備份的那次也要算
   assert.equal(Logic.unsaved(h, 20), 0);
 });
+
+test('進步：最近一次和約 4 週前比，不到 4 週就和第一次比', () => {
+  const D = 864e5, p = (d, w, r) => ({ t: d * D, w, r });
+  assert.strictEqual(Logic.change([p(0, 20, 10)]).k, 'first');
+  // 第 60 天往回 26 天以上最近的一次是第 30 天，不是第一次
+  const c = Logic.change([p(0, 10, 10), p(30, 20, 10), p(45, 22, 10), p(60, 25, 8)]);
+  assert.deepStrictEqual([c.k, c.old.w, c.now.w], ['w', 20, 25]);
+  assert.strictEqual(Logic.change([p(0, 20, 10), p(5, 17.5, 12)]).k, 'w');
+  assert.strictEqual(Logic.change([p(0, 20, 10), p(5, 20, 12)]).k, 'r');
+  assert.strictEqual(Logic.change([p(0, 20, 10), p(5, 20, 8)]).k, 'same');
+  assert.strictEqual(Logic.change([p(0, 0, 30), p(5, 0, 25)], true).k, 'w');
+  assert.strictEqual(Logic.change([p(0, 0, 30), p(5, 0, 30)], true).k, 'same');
+});
+
+test('連續幾週有練：這週還沒練不會歸零，中間空一週就重算', () => {
+  const now = +new Date(2026, 11, 31, 12), at = (m, d) => ({ t: +new Date(2026, m, d, 18) });
+  assert.strictEqual(Logic.weekStreak([], now), 0);
+  assert.strictEqual(Logic.weekStreak([at(11, 30), at(11, 28), at(11, 22), at(11, 14)], now), 3);
+  assert.strictEqual(Logic.weekStreak([at(11, 22), at(11, 14)], now), 2);
+  assert.strictEqual(Logic.weekStreak([at(11, 30), at(11, 14)], now), 1);
+  assert.strictEqual(Logic.weekStreak([at(11, 14)], now), 0);
+});

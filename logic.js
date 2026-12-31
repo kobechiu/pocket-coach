@@ -213,6 +213,25 @@
     return out;
   }
 
+  // 一個動作（exSeries 的結果）最近一次和約 4 週前比；不到 4 週就和第一次比。bw 是只比次數或秒數的動作
+  // k：first 只做過一次、w 重量不同（bw 是次數不同）、r 重量一樣但多做了幾下、same 一樣（同重量少做幾下也算）
+  function change(ps, bw) {
+    const now = ps[ps.length - 1];
+    if (ps.length < 2) return { k: 'first', now };
+    const old = [...ps].reverse().find(p => p !== now && now.t - p.t >= 26 * 864e5) || ps[0];
+    if (bw) return { k: now.r === old.r ? 'same' : 'w', now, old };
+    return { k: now.w !== old.w ? 'w' : now.r > old.r ? 'r' : 'same', now, old };
+  }
+
+  // 連續幾週有練；這週還沒練的話從上週往回數
+  function weekStreak(history, now) {
+    const has = new Set(history.map(h => weekStart(h.t))), d = new Date(weekStart(now));
+    if (!has.has(d.getTime())) d.setDate(d.getDate() - 7);
+    let n = 0;
+    while (has.has(d.getTime())) { n++; d.setDate(d.getDate() - 7); }
+    return n;
+  }
+
   // 這次訓練刷新了哪些動作的紀錄；第一次做的不算
   function newPrs(history, rec) {
     const old = prs(history.filter(h => h.t < rec.t)), now = prs([rec]);
@@ -222,7 +241,7 @@
   // 上次備份之後又練了幾次（at 沒有值代表從來沒備份過）
   const unsaved = (history, at) => history.filter(h => (h.end || h.t) > (at || 0)).length;
 
-  const Logic = { unsaved, rx, minW, snapW, stepW, startW, whoM, suggest, rpeFeel, afterSet, recoveryStatus, REST_H, restUntil, weekStart, e1rm, weekStats, exSeries, prs, newPrs, wTxt, LB };
+  const Logic = { unsaved, rx, minW, snapW, stepW, startW, whoM, suggest, rpeFeel, afterSet, recoveryStatus, REST_H, restUntil, weekStart, e1rm, weekStats, exSeries, change, weekStreak, prs, newPrs, wTxt, LB };
   if (typeof module !== 'undefined') module.exports = Logic; // 給 Node.js 測試用
   else root.Logic = Logic;                                   // 給瀏覽器用
 })(this);
