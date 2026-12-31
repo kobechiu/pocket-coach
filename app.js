@@ -312,7 +312,7 @@ const ease=x=>x<.5?2*x*x:1-Math.pow(-2*x+2,2)/2;
 function phase(c){return c<.14?0:c<.47?ease((c-.14)/.33):c<.62?1:c<.95?1-ease((c-.62)/.33):0}
 (function loop(){if(!RM&&!document.hidden){const c=(performance.now()%3000)/3000,t=phase(c);
   for(const el of document.querySelectorAll('.fig[data-fx]')){const r=el.getBoundingClientRect();if(r.bottom<0||r.top>innerHeight)continue;const e=BYID[el.dataset.fx],ps=poseOf(e);
-    el.firstElementChild.innerHTML=drawPose(lerpPose(ps[0],ps[1],t),e.m);el.lastElementChild.textContent=t<.5?'起始':'結束'}}
+    el.firstElementChild.innerHTML=drawPose(lerpPose(ps[0],ps[1],t),e.m);const lb=el.querySelector('.fig-l');if(lb)lb.textContent=t<.5?'起始':'結束'}}
   setTimeout(loop,40)})();
 
 /* ───── 台大健身中心：最適與上限人數 ───── */
@@ -1078,6 +1078,13 @@ function rxBox(e,en,i,where){const r=en.rx,open=rxOpen===where+'-'+i||rxAuto(i,w
 // 器材：動作名稱已經看得出來（例如坐姿胸推機、機械式肩推）就不重複寫
 function eqLine(e){const t=e.custom?`自己新增 · 練${MUS[e.m]}`:e.eq.length?e.eq.map(q=>EQ[q]).join('＋'):'徒手';return e.n.includes(t.replace(/機$/,''))?'':`<div class="rx">${t}</div>`}
 
+// 課表預覽：一整塊清單，一個動作一列（會動的小圖、組數、建議重量）；點開才有大圖、說明、換動作和刪除。訓練中的動作照樣全部展開
+let drOpen='';   // 展開中的動作 id
+const thumb=e=>{const ps=poseOf(e);return ps?`<span class="fig thumb"${RM?'':` data-fx="${esc(e.id)}"`}><svg viewBox="-4 -12 108 100" aria-hidden="true">${drawPose(ps[RM?1:0],e.m)}</svg></span>`:'<span class="fig thumb"></span>'};
+function draftRow(en,i){const e=BYID[en.id],r=en.rx,g=en.sg,open=drOpen===en.id,u=e.unit==='sec'?'秒':'下';
+  const w=isBwE(e)?'':g.w==null||g.w===''?'<small>重量自己填</small>':`${g.cls==='up'?'↑ ':g.cls==='down'?'↓ ':''}${wTxt(e,g.w)}${e.unit==='each'?'<small>每手</small>':''}`;
+  return`<article class="dr${open?' open':''}"><button type="button" class="dr-main" data-act="dr-open" data-id="${esc(en.id)}" aria-expanded="${open}">${open?'':thumb(e)}<span class="dr-t"><b>${esc(e.n)}</b><span>${r.sets} 組 × ${r.lo}–${r.hi} ${u}</span></span>${open?'':`<strong>${w}</strong>`}<i aria-hidden="true">${open?'▴':'▾'}</i></button>
+    ${open?`<div class="dr-more">${figure(e)}${e.cue?`<p class="cue">${esc(e.cue)}</p>`:''}${rxBox(e,en,i,'draft')}<div class="ex-actions"><button class="btn sm" type="button" data-act="swap" data-i="${i}" data-where="draft">換一個</button><button class="btn sm" type="button" data-act="del" data-i="${i}" data-where="draft">刪除</button></div><div class="ex-more">${unitBtn(e)}${videoLink(e)}</div></div>`:''}</article>`}
 function renderToday(){
   if(S.summary)return renderSummary();
   if(S.active)return renderWorkout();
@@ -1088,7 +1095,7 @@ function renderToday(){
   let h=loc()==='ntu'?crowdCard():'';
   const same=plan.ms.length===S.sel.length&&plan.ms.every(m=>S.sel.includes(m));
   if(todoQs().length&&!S.hideTodo)h+=`<div class="notice todo"><span>還有 ${todoQs().length} 題沒回答，課表先用預設值排。</span><span class="row"><button class="btn sm" type="button" data-act="ob-resume">繼續填</button><button class="btn sm ghost" type="button" data-act="ob-hide">不用了</button></span></div>`;
-  const free=`<div class="panel free"><div><b>已經知道要練什麼？</b><span class="small muted">不用建議，自己一個個挑動作，直接記錄。</span></div><button class="btn" type="button" data-act="free">自己挑動作</button></div>`;
+  const free=`<button class="btn link free" type="button" data-act="free">不用課表，自己挑動作</button>`;
   if(off&&!restGo){V.innerHTML=h+restCard(plan.rest,[...S.history].sort((x,y)=>y.t-x.t)[0])+free;return}
   h+=`<h2 class="h-main">今天想練哪？</h2>${sayFun(funFor(S.sel))}<div class="panel stack">
    <p class="small muted" style="margin:0">${S.history.length?'':'還沒有紀錄，每個部位都可以練。'}點身體或下面的名稱，可以自己選。</p>
@@ -1098,11 +1105,8 @@ function renderToday(){
   h+=seg('time',[[30,'30 分'],[45,'45 分'],[60,'60 分'],[75,'75 分']],S.time,'今天有多少時間')+
    `<button class="btn primary" type="button" data-act="gen" ${S.sel.length?'':'disabled'}>${S.sel.length?'產生課表：'+S.sel.map(m=>MUS[m]).join('、'):'先選要練的部位'}</button>${S.sel.length?'<button class="btn link" type="button" data-act="clear-sel">清除選擇</button>':''}</div>${free}`;
   if(S.draft){const d=S.draft;
-    h+=`<h2 id="draftHead">課表預覽 · ${d.items.length} 個動作 · ${GOALS[p.goal]}</h2><div class="stack">`+(firstTime()?'<div class="notice">第一次先少做一點，每個動作 2 組，熟悉動作就好。下次會照你選的時間排。</div>':'')+(d.short.length?`<div class="notice">這間健身房的器材不夠排 ${d.short.join('、')} 的動作，可以到「設定」調整器材。</div>`:'')+
-    d.items.map((en,i)=>{const e=BYID[en.id];return`<article class="ex"><div class="ex-head"><div><h3>${esc(e.n)}</h3>${eqLine(e)}</div>${delBtn(e,i,'draft')}</div>
-      ${figure(e)}${rxBox(e,en,i,'draft')}
-      <div class="ex-actions"><button class="btn sm" type="button" data-act="swap" data-i="${i}" data-where="draft">換一個</button></div><div class="ex-more">${unitBtn(e)}${videoLink(e)}</div></article>`}).join('')+
-    `<button class="btn" type="button" data-act="add-open" data-where="draft">＋ 加一個動作</button><button class="btn primary" type="button" data-act="start">開始訓練</button><p class="small muted">示意圖只畫起始和結束姿勢，細節可以看教學影片。</p></div>`}
+    h+=`<div class="draft"><h2 id="draftHead">課表預覽 · ${d.items.length} 個動作 · ${GOALS[p.goal]}</h2><p class="small muted dr-hint">${firstTime()?'第一次先少做一點，每個動作 2 組就好。':''}點動作可以看說明、換動作或刪除。</p>`+(d.short.length?`<div class="notice">這間健身房的器材不夠排 ${d.short.join('、')} 的動作，可以到「設定」調整器材。</div>`:'')+
+    `<div class="panel dr-list">${d.items.map(draftRow).join('')}<button class="dr-add" type="button" data-act="add-open" data-where="draft">＋ 加一個動作</button></div><div class="start-bar"><button class="btn primary" type="button" data-act="start">開始訓練</button></div></div>`}
   V.innerHTML=h}
 
 // 熱身提醒：還沒開始記錄前顯示，按「熱身好了」或做完第一組就收起來
@@ -1139,13 +1143,62 @@ function setRow(e,en,i,j,s){const isBw=e.unit==='bw'||e.unit==='sec',ru=e.unit==
 
 function renderSummary(){const h=S.history.find(x=>x.id===S.summary);if(!h){S.summary=null;return renderToday()}
   let vol=0,sets=0;for(const en of h.entries)for(const s of en.sets){sets++;vol+=(s.w||0)*s.r}
-  const dur=Math.max(1,Math.round((h.end-h.t)/6e4)),now=Logic.prs([h]),prIds=Logic.newPrs(S.history,h).filter(id=>BYID[id]);
+  const dur=durMin(h),now=Logic.prs([h]),prIds=Logic.newPrs(S.history,h).filter(id=>BYID[id]);
   V.innerHTML=`<h2 class="h-main">訓練完成</h2>${say('flex',fun(FUN.done,h.id),84)}<div class="panel stack"><div class="stats"><div class="stat"><div class="big">${dur}</div><span>分鐘</span></div><div class="stat"><div class="big">${sets}</div><span>組</span></div><div class="stat"><div class="big">${Math.round(vol).toLocaleString()}</div><span>總量 kg</span></div></div>
-  <p class="small muted" style="margin:0">總量＝重量 × 次數的加總，啞鈴以單手重量計，徒手動作不計。</p></div>
+  <p class="small muted" style="margin:0">總量＝重量 × 次數的加總，啞鈴以單手重量計，徒手動作不計。</p>${sets?'<button class="btn" type="button" data-act="share">做成分享圖</button>':''}</div>
   ${prIds.length?`<div class="notice pr"><span>刷新個人紀錄：${prIds.map(id=>esc(BYID[id].n)+' '+setTxt(BYID[id],now[id])).join('、')}</span></div>`:''}
-  <h2>下次怎麼練</h2><div class="stack">${h.entries.map(en=>{const e=BYID[en.id];if(!e)return'';const r=rx(e),sg=suggest(e,r,P().strength),best=en.sets.reduce((b,s)=>(s.w||0)*s.r>(b.w||0)*b.r?s:b,en.sets[0]);
+  <h2>下次怎麼練</h2><div class="stack">${h.entries.map(en=>{const e=BYID[en.id];if(!e)return'';const r=rx(e),sg=suggest(e,r,P().strength),best=bestSet(en);
     return`<article class="ex"><div class="ex-head"><div><h3>${esc(e.n)}</h3><div class="rx">最佳一組 <span class="num">${e.unit==='bw'||e.unit==='sec'?best.r+(e.unit==='sec'?' 秒':' 下'):wTxt(e,best.w)+' × '+best.r}</span></div></div></div><div class="sugg${sg.cls?' '+sg.cls:''}">${esc(sg.txt)}</div></article>`}).join('')||'<p class="muted">這次沒有打勾的組。</p>'}${keepCard()}
   <button class="btn primary" type="button" data-act="done-summary">回到今天</button></div>`}
+
+/* ───── 訓練完成分享圖：用 canvas 在手機上畫，不會上傳 ───── */
+const bestSet=en=>en.sets.reduce((b,s)=>(s.w||0)*s.r>(b.w||0)*b.r?s:b,en.sets[0]);
+const durMin=h=>Math.max(1,Math.round((h.end-h.t)/6e4));
+// 鼠肌肌的顏色寫在 style.css，畫進圖片時要把用到的顏色一起帶進去
+function mascotImg(mood){const v=n=>getComputedStyle(document.documentElement).getPropertyValue('--'+n).trim();
+  const css=`.mb{fill:${v('ham')}}.ml{fill:${v('ham-belly')}}.mr{fill:${v('ham-ear')}}.mk{fill:${v('blush')}}.mi{stroke:${v('ham-eye')};fill:none;stroke-linecap:round}.me{fill:${v('ham-eye')}}.mm{fill:${v('ham-mouth')}}.ma{fill:none;stroke:${v('ham')};stroke-width:11;stroke-linecap:round;stroke-linejoin:round}`;
+  const svg=mascot(mood,400).replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" ').replace(/(<svg[^>]*>)/,`$1<style>${css}</style>`);
+  return new Promise((ok,no)=>{const im=new Image();im.onload=()=>ok(im);im.onerror=no;im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)})}
+async function shareBlob(h,withW){
+  const ink='#14181c',mut='#58626c',red='#c9302a',ok='#2c8a57',W=1080,H=1920,X=84,B='"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif',N='"Barlow Condensed","Arial Narrow",sans-serif';
+  const d=new Date(h.t),day=`${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()}（${'日一二三四五六'[d.getDay()]}）`,ens=h.entries.filter(en=>BYID[en.id]&&en.sets.length);
+  const sets=h.entries.reduce((n,en)=>n+en.sets.length,0),ms=trainedMs(h.entries).map(m=>MUS[m]).join('、'),pr=Logic.newPrs(S.history,h).filter(id=>BYID[id]).length,line=fun(FUN.done,h.id);
+  const MAX=6,rows=(ens.length>MAX?ens.slice(0,MAX-1):ens).map(en=>{const e=BYID[en.id];return[e.n,`${en.sets.length} 組`+(withW?' · '+setTxt(e,bestSet(en)):'')]});
+  if(ens.length>MAX)rows.push([`還有 ${ens.length-MAX+1} 個動作`,'']);
+  const url=(location.host+location.pathname).replace(/(index\.html)?$/,'').replace(/\/$/,''),prT=`刷新 ${pr} 項個人紀錄`;
+  // 先等字型載入（離線或太慢就用手機內建的字）
+  const all=['口袋教練訓練完成今天練了分鐘組個動作',day,line,ms,prT,url,...rows.flat()].join('');
+  try{await Promise.race([Promise.all([document.fonts.load('900 60px "Noto Sans TC"',all),document.fonts.load('700 60px "Noto Sans TC"',all),document.fonts.load('700 60px "Barlow Condensed"','0123456789POCKETCOACH')]),new Promise(r=>setTimeout(r,4000))])}catch(e){}
+  const im=await mascotImg('flex').catch(()=>null);
+  const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
+  const txt=(t,x,y,size,color,o={})=>{g.font=`${o.w||700} ${size}px ${o.f||B}`;g.fillStyle=color;g.textAlign=o.a||'left';g.fillText(t,x,y)};
+  const cut=(t,max)=>{if(g.measureText(t).width<=max)return t;while(t&&g.measureText(t+'…').width>max)t=t.slice(0,-1);return t+'…'};
+  const box=(x,y,w,hh,r,fill,stroke)=>{g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+hh,r);g.arcTo(x+w,y+hh,x,y+hh,r);g.arcTo(x,y+hh,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();g.fillStyle=fill;g.fill();if(stroke){g.strokeStyle=stroke;g.lineWidth=3;g.stroke()}};
+  g.fillStyle='#e7eaed';g.fillRect(0,0,W,H);g.fillStyle=red;g.fillRect(0,0,24,H);
+  // 內容高度依動作數量改變，整塊放在中間；上下留給限時動態自己的按鈕
+  const listH=130+rows.length*80,total=470+230+(pr?120:0)+32+listH;let y=Math.max(190,190+(1440-total)/2);
+  txt('口袋',X,y+58,60,ink,{w:900});g.font=`900 60px ${B}`;const bw=g.measureText('口袋').width;txt('教練',X+bw,y+58,60,red,{w:900});
+  if(im)g.drawImage(im,W-X-352,y+20,350,350);
+  txt(day,X,y+190,42,mut);txt('訓練完成',X-4,y+330,128,ink,{w:900});txt(line,X,y+412,42,mut);y+=470;
+  box(X,y,W-2*X,230,32,'#fbfcfd','#cdd3d9');
+  [[durMin(h),'分鐘'],[sets,'組'],[ens.length,'個動作']].forEach(([n,t],k)=>{const cx=X+(W-2*X)*(k+.5)/3;txt(n,cx,y+134,128,k?ink:red,{f:N,a:'center'});txt(t,cx,y+192,36,mut,{a:'center'})});y+=230;
+  if(pr){box(X,y+28,W-2*X,92,24,'#fbfcfd',ok);txt(prT,W/2,y+89,42,ok,{a:'center',w:900});y+=120}
+  y+=32;box(X,y,W-2*X,listH,32,'#fbfcfd','#cdd3d9');g.font=`700 38px ${B}`;txt(cut('今天練了 '+ms,W-2*X-80),X+40,y+72,38,mut);
+  rows.forEach(([a,b],k)=>{const ry=y+152+k*80;txt(b,W-X-40,ry,40,mut,{a:'right'});const bw=b?g.measureText(b).width+30:0;g.font=`700 46px ${B}`;txt(cut(a,W-2*X-80-bw),X+40,ry,46,b?ink:mut)});
+  txt(url,W/2,1762,38,mut,{a:'center'});
+  return new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(new Error('toBlob')),'image/png'))}
+let shot=null;   // 目前預覽中的圖 {file,url}
+function dropShot(){if(shot)URL.revokeObjectURL(shot.url);shot=null}
+async function drawShare(){const ctx=sheetCtx,h=S.history.find(x=>x.id===ctx.share);if(!h){closeSheet();return}
+  const el=document.getElementById('sheetIn'),w=!!S.shareW,job=ctx.job={};el.setAttribute('aria-label','分享圖');dropShot();
+  el.innerHTML=`<div class="ex-head"><h3>分享這次訓練</h3><button class="btn sm ghost" type="button" data-act="close-sheet">關閉</button></div><div class="shot"><p class="small muted">畫圖中…</p></div><div class="toggle"><span>顯示重量和次數</span><button type="button" class="sw" data-act="share-w" aria-pressed="${w}" aria-label="顯示重量和次數"></button></div><div class="stack" id="shotBtns"></div>`;
+  let blob=null;try{blob=await shareBlob(h,w)}catch(e){console.warn('分享圖畫不出來',e)}
+  if(sheetCtx!==ctx||ctx.job!==job)return;   // 等的時候已經關掉或又切換了
+  if(!blob){el.querySelector('.shot').innerHTML='<p class="small muted">圖片畫不出來，請關閉後再試一次。</p>';return}
+  const file=new File([blob],`口袋教練-${dateStr(h.t)}.png`,{type:'image/png'});shot={file,url:URL.createObjectURL(blob)};
+  let can=false;try{can=!!(navigator.canShare&&navigator.canShare({files:[file]}))}catch(e){}
+  el.querySelector('.shot').innerHTML=`<img src="${shot.url}" alt="分享圖預覽：訓練完成，${durMin(h)} 分鐘，${h.entries.reduce((n,en)=>n+en.sets.length,0)} 組">`;
+  document.getElementById('shotBtns').innerHTML='<div class="shot-btns">'+(can?'<button class="btn primary" type="button" data-act="share-go">分享</button>':'')+`<a class="btn${can?'':' primary'}" href="${shot.url}" download="${file.name}">存圖片</a></div><p class="small muted">圖片只在你的手機上產生，不會上傳。${navigator.maxTouchPoints?'也可以長按圖片儲存。':''}</p>`}
 
 // 編輯中的紀錄放在 ed（複本），按「儲存」才寫回 S.history；delRec 是正在確認要不要刪除的紀錄
 let ed=null,delRec=null;
@@ -1269,13 +1322,13 @@ function drawNew(){const c=sheetCtx;
    <div class="field"><span>主要練哪裡</span><div class="names">${MUS_ORDER.map(k=>`<button type="button" class="nm" data-act="add-mus" data-m="${k}" aria-pressed="${k===c.m}">${MUS[k]}</button>`).join('')}</div></div>
    <div class="field"><span>要記什麼</span><div class="names">${Object.entries(CXU).map(([k,t])=>`<button type="button" class="nm" data-act="cx-unit" data-v="${k}" aria-pressed="${k===c.nu}">${k==='kg'||k==='each'?t+' × 次數':t}</button>`).join('')}</div></div>
    <button class="btn primary" type="button" data-act="cx-save">新增並加入</button>`}
-function drawSheet(){if(sheetCtx.add)return drawAdd();document.getElementById('sheetIn').setAttribute('aria-label','換動作');const {where,i,occ,pain}=sheetCtx,list=where==='draft'?S.draft.items:S.active.entries,e=BYID[list[i].id];
+function drawSheet(){if(sheetCtx.share)return drawShare();if(sheetCtx.add)return drawAdd();document.getElementById('sheetIn').setAttribute('aria-label','換動作');const {where,i,occ,pain}=sheetCtx,list=where==='draft'?S.draft.items:S.active.entries,e=BYID[list[i].id];
   const cand=alts(e,occ,list.map(x=>x.id),pain);
   document.getElementById('sheetIn').innerHTML=`<div class="ex-head"><div><div class="small muted">${where==='active'&&!pain?'有人在用，換一個':'換一個動作'}</div><h3>${esc(e.n)} → 同樣練${MUS[e.m]}</h3></div><button class="btn sm ghost" type="button" data-act="close-sheet">關閉</button></div>
    ${pain?'<div class="notice">先用很輕的重量試。一樣會痛，今天就不要練這個部位。</div>':where==='active'&&e.eq.length?`<div class="stack" style="gap:6px"><span class="small muted">哪個器材有人在用？點一下切換</span><div class="occ">${e.eq.map(q=>`<button type="button" data-act="occ" data-q="${q}" aria-pressed="${occ.includes(q)}">${EQ[q]}</button>`).join('')}</div></div>`:''}
    <div class="stack">${cand.length?cand.map(x=>`<button type="button" class="alt" data-act="pick" data-id="${x.id}">${figure(x)}<b>${esc(x.n)}</b><span class="why">${x.pat===e.pat?'相同動作模式':'換個角度練'} · ${x.eq.length?'用'+x.eq.map(q=>EQ[q]).join('＋'):'徒手'}${lastSets(x.id)?' · 你做過':''}</span><span class="eqs">${eqChips(x)}</span></button>`).join(''):`<div class="notice">沒有可以代替${esc(e.n)}的動作了。可以先做下一個，或到「設定」確認器材清單。</div>`}</div>`}
 function keepName(){const el=document.getElementById('cx-name');if(el&&sheetCtx.nw)sheetCtx.nn=el.value}
-function closeSheet(){document.getElementById('sheet').hidden=true;sheetCtx=null}
+function closeSheet(){document.getElementById('sheet').hidden=true;sheetCtx=null;dropShot()}
 
 /* ───── 組間計時 ───── */
 let rest=null,restTimer=null,actx=null;
@@ -1335,11 +1388,11 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
   else if(act==='rpe'){S.rpe=!!d.v}
   else if(act==='loc'){S.loc=d.v;applyLoc();S.draft=null}
   else if(act==='set'){S[d.k]=+d.v;if(S.draft)S.draft=makePlan(S.draftMs||[])}
-  else if(act==='gen'){const ms=S.sel;if(!ms.length)return;S.draftMs=ms;S.draft=makePlan(ms);save();render();const el=document.getElementById('draftHead');el&&el.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});return}
+  else if(act==='gen'){const ms=S.sel;if(!ms.length)return;S.draftMs=ms;S.draft=makePlan(ms);drOpen='';save();render();const el=document.getElementById('draftHead');el&&el.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});return}
   else if(act==='start'){delArm=-1;S.active={start:Date.now(),goal:P().goal,ms:[...S.draftMs],entries:S.draft.items,occ:[]};S.draft=null;keepAwake();save();render();scrollTo(0,0);return}
   else if(act==='swap'){openSwap(d.where,+d.i);return}
   else if(act==='occ'){const o=sheetCtx.occ,k=o.indexOf(d.q);if(k>=0)o.splice(k,1);else o.push(d.q);drawSheet();return}
-  else if(act==='close-sheet'){const added=sheetCtx&&sheetCtx.added;closeSheet();if(S.draft&&!S.draft.items.length){S.draft=null;save();render()}if(added){const el=document.querySelectorAll('article.ex');el.length&&el[el.length-1].scrollIntoView({block:'center'})}return}
+  else if(act==='close-sheet'){const added=sheetCtx&&sheetCtx.added;closeSheet();if(S.draft&&!S.draft.items.length){S.draft=null;save();render()}if(added){const el=document.querySelectorAll('article.ex,article.dr');el.length&&el[el.length-1].scrollIntoView({block:'center'})}return}
   else if(act==='free'){S.active={start:Date.now(),goal:P().goal,ms:[],entries:[],occ:[],free:true};S.draft=null;delArm=-1;keepAwake();save();render();scrollTo(0,0);openAdd('active');return}
   else if(act==='crowd'){S.crowdOpen=!S.crowdOpen}
   else if(act==='rx-help'){const k=d.where+'-'+d.i;if(rxAuto(+d.i,d.where)||rxOpen===k){S.rxKnown=true;rxOpen=''}else rxOpen=k}
@@ -1408,6 +1461,10 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
   else if(act==='eq'){S.gym[d.q]=!S.gym[d.q];S.draft=null}
   else if(act==='backup-export'){exportBackup();return}
   else if(act==='backup-later'){S.backupAt=Date.now()}
+  else if(act==='dr-open'){drOpen=drOpen===d.id?'':d.id}
+  else if(act==='share'){sheetCtx={share:S.summary};document.getElementById('sheet').hidden=false;drawSheet();return}
+  else if(act==='share-w'){S.shareW=!S.shareW;save();drawSheet();return}
+  else if(act==='share-go'){if(shot)navigator.share({files:[shot.file]}).catch(e=>{if(e.name!=='AbortError')toast('不能直接分享，請改用「存圖片」')});return}
   else if(act==='keep-hide'){S.keepHide=true}
   else if(act==='install'){const ev=installEv;installEv=null;if(ev)ev.prompt();render();return}
   else if(act==='backup-pick'){const f=document.getElementById('backup-file-input');if(f){f.value='';f.click()}return}
