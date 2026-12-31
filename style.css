@@ -550,6 +550,16 @@ p{margin:0}
 /* ───── 問卷跳過、自己新增動作 ───── */
 .ob .later{margin-left:auto}
 .notice.todo{margin-top:12px}
+.keep h3{margin:0 0 4px;font-size:16px}
+.keep p{margin:0 0 8px;font-size:14px;color:var(--muted)}
+.keep ol{margin:0 0 10px;padding-left:1.3em;font-size:14px;display:grid;gap:4px}
+.keep .btn{width:auto;min-height:44px}
+section.keep{margin-top:16px}
+details.keep{display:block}
+details.keep summary{cursor:pointer;min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;color:var(--ink)}
+details.keep summary::after{content:"▾";font-size:17px;color:var(--muted)}
+details.keep[open] summary::after{content:"▴"}
+details.keep ol{margin:4px 0 6px}
 .notice.pr{color:var(--ink);font-size:14px;font-weight:700;border-style:solid;border-color:var(--ok)}
 .txt{min-height:46px;width:100%;min-width:0;border:1px solid var(--line);border-radius:11px;background:var(--surface);padding:6px 12px;font-size:16px}
 .alt.nofig{grid-template-columns:minmax(0,1fr)}
